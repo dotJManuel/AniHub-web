@@ -611,6 +611,7 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .cal-bar:hover { filter: brightness(1.1); }
+.cal-short { display: none; }
 .cal-bar.on { box-shadow: 0 0 0 2px var(--tx); }
 /* "+N más": barras de ese día que no caben (como Google Calendar); abre la lista del día */
 .cal-more {
@@ -661,6 +662,8 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 .cal-row-meta.season { color: #a78bfa; }
 [data-theme='light'] .cal-row-meta.season { color: #6d28d9; }
 .cal-row-time { font-size: 12px; font-weight: 600; }
+.cal-sub { margin-top: 4px; font-size: 11px; color: var(--mu); letter-spacing: 0.06em; }
+.cal-row.ongoing { background: transparent; border: 1px solid var(--ln); }
 .cal-date { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .cal-date b { font-size: 18px; }
 .cal-date span { font-size: 10px; color: var(--mu); }
@@ -672,15 +675,17 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
   .cal-chip { white-space: nowrap; }
   .cal-grid { flex-basis: 100%; }
   .cal-dow div { padding: 6px 0; text-align: center; font-size: 10px; }
-  /* En móvil las barras son líneas finas (sin texto): se toca el día y abajo sale su agenda */
-  .cal-week { min-height: calc(34px + max(3, var(--lanes, 0)) * 7px + 4px); }
+  /* En móvil (como Google Calendar) las barras son más bajas pero con texto; al tocar el día o una barra,
+     abajo sale la lista de todo lo que pasa ese día */
+  .cal-week { min-height: calc(30px + max(3, var(--lanes, 0)) * 18px + 6px); }
   .cal-day { padding: 4px 0; align-items: center; }
   .cal-num { font-size: 12px; min-width: 22px; height: 22px; }
   .cal-eps { display: none; }
-  .cal-bars { padding: 30px 1px 0; grid-auto-rows: 5px; row-gap: 2px; }
-  .cal-week[data-more] { min-height: calc(34px + var(--lanes, 0) * 7px + 10px); }
-  .cal-more { pointer-events: none; height: 5px; padding: 0; margin: 0; font-size: 8px; line-height: 7px; text-align: center; overflow: visible; }
-  .cal-bar { pointer-events: none; height: 5px; padding: 0; margin: 0 1px; font-size: 0; border-width: 1px !important; }
+  .cal-bars { padding: 30px 1px 0; grid-auto-rows: 16px; row-gap: 2px; }
+  .cal-full { display: none; }
+  .cal-short { display: inline; }
+  .cal-more { pointer-events: none; height: 16px; padding: 0 3px; margin: 0; font-size: 10px; line-height: 16px; }
+  .cal-bar { pointer-events: none; height: 16px; padding: 0 3px; margin: 0 1px; font-size: 10px; line-height: 14px; letter-spacing: -0.01em; text-overflow: clip; }
   .cal-pop { display: none; }
   .cal-side { flex-basis: 100%; }
 }

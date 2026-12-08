@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MainHeader } from '../components/Header';
@@ -16,6 +16,7 @@ import {
   episodesOn,
   hashColor,
   inkFor,
+  lastDay,
   layoutWeek,
   monthWeeks,
   parseDay,
@@ -72,7 +73,7 @@ function useColors(entries: CalEntry[] | undefined) {
   const palette = useMemo(() => {
     const rank = { air: 0, plan: 1, season: 2 } as const;
     const list = [...(entries || [])].sort((a, b) => rank[a.kind] - rank[b.kind] || a.start.localeCompare(b.start) || keyOf(a).localeCompare(keyOf(b)));
-    return distinctColors(list.map((e) => ({ key: keyOf(e), color: e.color || cache[keyOf(e)] || hashColor(keyOf(e)) })));
+    return distinctColors(list.map((e) => ({ key: keyOf(e), color: e.color || cache[keyOf(e)] || hashColor(keyOf(e)), from: e.start, to: lastDay(e) })));
   }, [entries, cache]);
   return (e: CalEntry) => palette[keyOf(e)] || tuneColor(e.color || hashColor(keyOf(e)));
 }
@@ -239,7 +240,20 @@ export default function Calendar() {
         time: e.kind === 'season' ? '~' : e.premiereAt ? hhmm(e.premiereAt, lang) : t('cal.allDay'),
         meta: e.kind === 'season' ? `${approxText(e.approx, lang).toUpperCase()} ${t('info.approx').toUpperCase()}` : t('cal.premiere').toUpperCase(),
       }));
-    return [...eps, ...starts];
+    // Además, todo lo que "pasa" por ese día (las barras que lo cruzan) aunque no tenga episodio ese día.
+    const shown = new Set([...eps, ...starts].map((a) => keyOf(a.entry)));
+    const ongoing = entries
+      .filter((e) => e.start <= sel && lastDay(e) >= sel && !shown.has(keyOf(e)))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((e) => {
+        if (e.kind !== 'air') {
+          return { entry: e, time: '', meta: `${t('cal.premiere').toUpperCase()} · ${fmtPartialDate(e.start, lang).toUpperCase()}`, ongoing: true };
+        }
+        const w = e.slotAt ? weekdayTime(e.slotAt, lang) : null;
+        const prog = `EP ${e.progress}${e.episodes ? `/${e.episodes}` : ''}`;
+        return { entry: e, time: w ? w.time : '', meta: w ? `${prog} · ${t('cal.weekly', { day: w.day.toUpperCase() })}` : prog, ongoing: true };
+      });
+    return [...eps, ...starts, ...ongoing] as { entry: CalEntry; time: string; meta: string; ongoing?: boolean }[];
   }, [entries, sel, lang, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upcoming = useMemo(
@@ -352,7 +366,8 @@ export default function Calendar() {
                           aria-expanded={on}
                           onClick={() => setPop(on ? null : { key: k, week: wi })}
                         >
-                          {label}
+                          <span className="cal-full">{label}</span>
+                          <span className="cal-short">{b.entry.title}</span>
                         </button>
                       );
                     })}
@@ -368,7 +383,8 @@ export default function Calendar() {
                           aria-label={t('cal.moreAria', { n })}
                           onClick={() => setPop(open ? null : { week: wi, day: c })}
                         >
-                          {t('cal.more', { n })}
+                          <span className="cal-full">{t('cal.more', { n })}</span>
+                          <span className="cal-short">+{n}</span>
                         </button>
                       );
                     })}
@@ -460,15 +476,18 @@ export default function Calendar() {
                   <p className="muted">{t('cal.loading')}</p>
                 ) : agenda.length ? (
                   <div className="cal-list">
-                    {agenda.map((a) => (
-                      <Link key={keyOf(a.entry) + a.meta} className="cal-row" to={detailTo(a.entry)} state={fromState}>
-                        <span className="cal-stripe" style={{ background: colorOf(a.entry) }} />
-                        <span className="cal-row-main">
-                          <span className="cal-row-title">{a.entry.title}</span>
-                          <span className="mono cal-row-meta">{a.meta}</span>
-                        </span>
-                        <span className="mono cal-row-time">{a.time}</span>
-                      </Link>
+                    {agenda.map((a, i) => (
+                      <Fragment key={keyOf(a.entry) + a.meta}>
+                        {a.ongoing && !agenda[i - 1]?.ongoing && <span className="lbl mono cal-sub">// {t('cal.ongoing')}</span>}
+                        <Link className={`cal-row${a.ongoing ? ' ongoing' : ''}`} to={detailTo(a.entry)} state={fromState}>
+                          <span className="cal-stripe" style={{ background: colorOf(a.entry) }} />
+                          <span className="cal-row-main">
+                            <span className="cal-row-title">{a.entry.title}</span>
+                            <span className="mono cal-row-meta">{a.meta}</span>
+                          </span>
+                          <span className="mono cal-row-time">{a.time}</span>
+                        </Link>
+                      </Fragment>
                     ))}
                   </div>
                 ) : (
