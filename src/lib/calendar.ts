@@ -166,6 +166,28 @@ export interface Bar {
   contR: boolean; // sigue en la siguiente
 }
 
+// Elementos de una semana para la vista Mes. Los animes en emisión NO van como barra de inicio a fin
+// (con 10–15 a la vez llenarían cada semana): aparecen como su episodio semanal, solo el día que sale,
+// igual que un evento semanal de Google Calendar. Si no se conoce su horario, se quedan como barra.
+export function weekItems(entries: CalEntry[], ws: Date): CalEntry[] {
+  const out: CalEntry[] = [];
+  for (const e of entries) {
+    if (e.kind !== 'air' || !e.slotAt) {
+      out.push(e);
+      continue;
+    }
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i);
+      const h = episodeOn(e, d);
+      if (!h) continue;
+      const k = dayKey(d);
+      const epLabel = h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP';
+      out.push({ ...e, start: k, end: k, open: false, epLabel, epLast: h.last });
+    }
+  }
+  return out;
+}
+
 // Barras de una semana repartidas en carriles (como los eventos de varios días de Google Calendar).
 export function layoutWeek(entries: CalEntry[], weekStart: Date): { bars: Bar[]; lanes: number } {
   const ws = dayKey(weekStart);

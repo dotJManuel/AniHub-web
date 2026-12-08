@@ -192,6 +192,9 @@ export interface CalEntry {
   format: string;
   duration: number | null;
   source: string;
+  // Solo en la vista Mes: este elemento es UN episodio semanal (un día) de un anime en emisión.
+  epLabel?: string; // "EP 9", "EP ~5"
+  epLast?: boolean;
 }
 
 // Estados de lista que se pueden ver en "Mi lista" (REPEATING cuenta como "viendo").

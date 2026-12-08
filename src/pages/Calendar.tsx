@@ -18,6 +18,7 @@ import {
   inkFor,
   lastDay,
   layoutWeek,
+  weekItems,
   monthWeeks,
   parseDay,
   tuneColor,
@@ -102,6 +103,7 @@ const approxText = (a: string, lang: string) => (/^\d{4}-\d{2}$/.test(a) ? fmtPa
 
 function barLabel(t: TFn, lang: string, b: Bar): string {
   const e = b.entry;
+  if (e.epLabel) return `${e.title} · ${e.epLabel}${e.epLast ? ` · ${t('cal.final')}` : ''}`;
   let s = e.title;
   if (e.kind === 'season') s = `${e.title} · ${approxText(e.approx, lang)} ${t('info.approx')}`;
   else if (e.kind === 'plan' && !b.contL) s = `${t('cal.premiere')} · ${e.title}`;
@@ -198,7 +200,7 @@ export default function Calendar() {
       monthWeeks(year, month).map((ws) => ({
         ws,
         days: Array.from({ length: 7 }, (_, i) => addDays(ws, i)),
-        ...capWeek(layoutWeek(entries, ws), MAX_LANES),
+        ...capWeek(layoutWeek(weekItems(entries, ws), ws), MAX_LANES),
       })),
     [year, month, entries],
   );
@@ -328,14 +330,6 @@ export default function Calendar() {
                           aria-label={`${new Intl.DateTimeFormat(lang, { dateStyle: 'full' }).format(d)}${eps.length ? ` · ${eps.length} EP` : ''}`}
                         >
                           <span className={`cal-num${k === today ? ' today' : ''}`}>{d.getDate()}</span>
-                          {!!eps.length && (
-                            <span className="cal-eps">
-                              {eps.slice(0, 5).map((h) => (
-                                <i key={keyOf(h.entry)} style={{ background: colorOf(h.entry) }} />
-                              ))}
-                              <b className="mono">{eps.length} EP</b>
-                            </span>
-                          )}
                         </button>
                       );
                     })}
