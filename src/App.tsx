@@ -6,6 +6,7 @@ import Home from './pages/Home';
 import Search from './pages/Search';
 import Detail from './pages/Detail';
 import Notifications from './pages/Notifications';
+import Calendar from './pages/Calendar';
 import Settings from './pages/Settings';
 import Callback from './pages/Callback';
 import ScrollTop from './components/ScrollTop';
@@ -49,6 +50,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/search" element={<Search />} />
         <Route path="/detail/:service/:type/:id" element={<Detail />} />
+        <Route path="/calendar" element={<Calendar />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/callback" element={<Callback />} />

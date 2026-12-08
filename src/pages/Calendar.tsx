@@ -1,0 +1,455 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { MainHeader } from '../components/Header';
+import { IconArrowLeft, IconClose } from '../components/Icons';
+import { siteName } from '../components/Tile';
+import { useAuthStatus, useLang, usePref, useSource, useT, type TFn } from '../hooks';
+import {
+  addDays,
+  averageImageColor,
+  dayKey,
+  diffDays,
+  episodesOn,
+  hashColor,
+  inkFor,
+  layoutWeek,
+  monthWeeks,
+  parseDay,
+  tuneColor,
+  type Bar,
+} from '../lib/calendar';
+import { fmtDateTime, fmtPartialDate, weekdayTime } from '../lib/format';
+import * as service from '../lib/service';
+import type { CalEntry, CalKind } from '../types';
+
+const KINDS: CalKind[] = ['air', 'plan', 'season'];
+const WEEK_S = 7 * 86_400;
+const keyOf = (e: CalEntry) => `${e.provider}:${e.id}`;
+const COLOR_CACHE = 'calColors';
+
+// Colores por anime: el de la portada (AniList) o, en MAL, el promedio de la portada (guardado en caché).
+function useColors(entries: CalEntry[] | undefined) {
+  const [cache, setCache] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(COLOR_CACHE) || '{}');
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    const missing = (entries || []).filter((e) => !e.color && e.image && !cache[keyOf(e)]);
+    if (!missing.length) return;
+    let alive = true;
+    (async () => {
+      const found: Record<string, string> = {};
+      for (let i = 0; i < missing.length; i += 4) {
+        const part = missing.slice(i, i + 4);
+        const res = await Promise.all(part.map((e) => averageImageColor(e.image)));
+        part.forEach((e, j) => (found[keyOf(e)] = res[j] || hashColor(keyOf(e))));
+        if (!alive) return;
+      }
+      setCache((c) => {
+        const next = { ...c, ...found };
+        try {
+          localStorage.setItem(COLOR_CACHE, JSON.stringify(next));
+        } catch {
+          /* sin espacio */
+        }
+        return next;
+      });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (e: CalEntry) => tuneColor(e.color || cache[keyOf(e)] || hashColor(keyOf(e)));
+}
+
+// Estilo de barra: en emisión = relleno sólido; estreno exacto = tinte + borde; solo temporada = borde punteado.
+function barStyle(b: Bar, c: string): CSSProperties {
+  const r = `${b.contL ? 0 : 5}px ${b.contR ? 0 : 5}px ${b.contR ? 0 : 5}px ${b.contL ? 0 : 5}px`;
+  const base: CSSProperties = { gridColumn: `${b.c0 + 1} / span ${b.c1 - b.c0 + 1}`, gridRow: b.lane + 1, borderRadius: r };
+  if (b.entry.kind === 'air') return { ...base, background: c, color: inkFor(c) };
+  return {
+    ...base,
+    background: `${c}2e`,
+    color: 'var(--tx)',
+    border: `1px ${b.entry.kind === 'season' ? 'dashed' : 'solid'} ${c}`,
+    borderLeftWidth: b.entry.kind === 'plan' && !b.contL ? 3 : 1,
+  };
+}
+
+// "Summer 2027" tal cual; "2027-04" -> "abril de 2027".
+const approxText = (a: string, lang: string) => (/^\d{4}-\d{2}$/.test(a) ? fmtPartialDate(a, lang) : a);
+
+function barLabel(t: TFn, lang: string, b: Bar): string {
+  const e = b.entry;
+  let s = e.title;
+  if (e.kind === 'season') s = `${e.title} · ${approxText(e.approx, lang)} ${t('info.approx')}`;
+  else if (e.kind === 'plan' && !b.contL) s = `${t('cal.premiere')} · ${e.title}`;
+  if (!b.contR && e.end) s += ` · ${e.endEstimated ? t('cal.endApprox') : t('cal.final')}`;
+  return `${b.contL ? '‹ ' : ''}${s}${b.contR ? ' ›' : ''}`;
+}
+
+const hhmm = (unix: number, lang: string) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(unix * 1000));
+
+function daysLeft(t: TFn, day: string, today: string): string {
+  const n = diffDays(parseDay(day), parseDay(today));
+  return n <= 0 ? t('cal.todayLower') : n === 1 ? t('cal.tomorrow') : t('cal.days', { n });
+}
+
+// Datos de la ficha (popover) de un anime.
+function infoOf(t: TFn, lang: string, e: CalEntry, today: string) {
+  const rows: [string, string][] = [];
+  const approx = ` ${t('info.approx')}`;
+  if (e.kind === 'air') {
+    rows.push([t('cal.progress'), `EP ${e.progress}${e.episodes ? ` / ${e.episodes}` : ''}`]);
+    if (e.slotAt) {
+      let at = e.slotAt;
+      let k = 0;
+      const now = Date.now() / 1000;
+      while (at < now) {
+        at += WEEK_S;
+        k++;
+      }
+      const ep = e.slotEp != null ? `EP ${e.slotEp + k} · ` : '';
+      rows.push([t('cal.nextEp'), `${ep}${fmtDateTime(at, lang)}`]);
+      const w = weekdayTime(e.slotAt, lang);
+      rows.push([t('info.broadcast'), t('cal.every', w)]);
+    }
+    rows.push([t('info.started'), fmtPartialDate(e.start, lang) + (e.approx ? approx : '')]);
+    if (e.end) rows.push([t('cal.ends'), fmtPartialDate(e.end, lang) + (e.endEstimated ? approx : '')]);
+  } else if (e.kind === 'plan') {
+    const when = e.premiereAt ? fmtDateTime(e.premiereAt, lang) : fmtPartialDate(e.start, lang);
+    rows.push([t('info.premiere'), `${when}${e.premiereExact ? '' : approx} · ${daysLeft(t, e.start, today)}`]);
+    if (e.end) rows.push([t('cal.ends'), fmtPartialDate(e.end, lang) + (e.endEstimated ? approx : '')]);
+  } else {
+    rows.push([t('info.premiere'), `${approxText(e.approx, lang)} → ${fmtPartialDate(e.start, lang)}${approx}`]);
+    rows.push([t('cal.exact'), t('info.tba')]);
+  }
+  if (e.source) rows.push([t('info.source'), e.source]);
+  const fmt = [e.format, e.episodes ? (e.episodes === 1 ? t('cal.episode') : t('cal.episodes', { n: e.episodes })) : '', e.duration ? `${e.duration} min` : '']
+    .filter(Boolean)
+    .join(' · ');
+  return { rows, fmt, status: e.kind === 'air' ? t('cal.stAir') : t('cal.stPlan') };
+}
+
+export default function Calendar() {
+  const t = useT();
+  const { lang } = useLang();
+  const status = useAuthStatus();
+  const [source, setSource] = useSource();
+  const connected = status[source];
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const today = dayKey(new Date());
+
+  // Mes y día seleccionados viven en la URL: al volver del detalle se conservan.
+  const mParam = params.get('m') || '';
+  const dParam = params.get('d') || '';
+  const ym = /^\d{4}-\d{2}$/.test(mParam) ? mParam : today.slice(0, 7);
+  const sel = /^\d{4}-\d{2}-\d{2}$/.test(dParam) ? dParam : today;
+  const [year, month] = [Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1];
+  const go = (m: string, d = sel) => setParams({ m, d }, { replace: true });
+  const shift = (n: number) => {
+    const d = new Date(year, month + n, 1);
+    go(dayKey(d).slice(0, 7));
+  };
+
+  const [filterPref, setFilterPref] = usePref('calFilters', KINDS.join(','));
+  const show = new Set(filterPref.split(',').filter(Boolean) as CalKind[]);
+  const toggle = (k: CalKind) => {
+    const next = new Set(show);
+    if (next.has(k)) next.delete(k);
+    else next.add(k);
+    setFilterPref(KINDS.filter((x) => next.has(x)).join(','));
+  };
+
+  const cal = useQuery({
+    queryKey: ['calendar', source],
+    queryFn: () => service.getCalendar(source),
+    enabled: connected,
+    staleTime: 10 * 60_000,
+  });
+  const colorOf = useColors(cal.data);
+  const entries = useMemo(() => (cal.data || []).filter((e) => show.has(e.kind)), [cal.data, filterPref]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const weeks = useMemo(
+    () =>
+      monthWeeks(year, month).map((ws) => ({
+        ws,
+        days: Array.from({ length: 7 }, (_, i) => addDays(ws, i)),
+        ...layoutWeek(entries, ws),
+      })),
+    [year, month, entries],
+  );
+
+  // Ficha flotante de un anime (clic en su barra); se cierra con Esc o con un clic fuera.
+  const [pop, setPop] = useState<{ key: string; week: number } | null>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  useEffect(() => setPop(null), [ym, filterPref, source]);
+  useEffect(() => {
+    if (!pop) return;
+    const onDown = (ev: MouseEvent) => {
+      const el = ev.target as HTMLElement;
+      if (popRef.current?.contains(el) || el.closest('.cal-bar')) return;
+      setPop(null);
+    };
+    const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && setPop(null);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pop]);
+
+  const fromState = { from: `${location.pathname}?m=${ym}&d=${sel}` };
+  const detailTo = (e: CalEntry) => `/detail/${e.provider}/anime/${e.id}`;
+
+  const selDate = parseDay(sel);
+  const agenda = useMemo(() => {
+    const eps = episodesOn(entries, selDate).map((h) => ({
+      entry: h.entry,
+      time: hhmm(h.at, lang),
+      meta: `${h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP'}${h.last ? ` · ${h.approx || h.entry.endEstimated ? t('cal.lastApprox') : t('cal.lastEp')}` : ''}`,
+    }));
+    const starts = entries
+      .filter((e) => e.kind !== 'air' && e.start === sel)
+      .map((e) => ({
+        entry: e,
+        time: e.kind === 'season' ? '~' : e.premiereAt ? hhmm(e.premiereAt, lang) : t('cal.allDay'),
+        meta: e.kind === 'season' ? `${approxText(e.approx, lang).toUpperCase()} ${t('info.approx').toUpperCase()}` : t('cal.premiere').toUpperCase(),
+      }));
+    return [...eps, ...starts];
+  }, [entries, sel, lang, t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const upcoming = useMemo(
+    () =>
+      entries
+        .filter((e) => e.kind !== 'air' && e.start >= today)
+        .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title))
+        .slice(0, 12),
+    [entries, today],
+  );
+
+  const monthTitle = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
+  const dow = Array.from({ length: 7 }, (_, i) =>
+    new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(addDays(new Date(2024, 0, 1), i)).replace('.', '').toUpperCase(),
+  );
+  const shortMon = (d: Date) => new Intl.DateTimeFormat(lang, { month: 'short' }).format(d).replace('.', '').toUpperCase();
+
+  const popEntry = pop ? entries.find((e) => keyOf(e) === pop.key) : null;
+  const popInfo = popEntry ? infoOf(t, lang, popEntry, today) : null;
+
+  return (
+    <>
+      <MainHeader source={source} onSource={setSource} />
+      <main className="container page has-nav cal">
+        <section className="cal-top">
+          <h1 className="cal-month">{monthTitle.charAt(0).toUpperCase() + monthTitle.slice(1)}</h1>
+          <div className="cal-nav">
+            <button className="ibtn sm bd" onClick={() => shift(-1)} aria-label={t('cal.prev')} title={t('cal.prev')}>
+              <IconArrowLeft size={16} />
+            </button>
+            <button className="btn" onClick={() => go(today.slice(0, 7), today)}>
+              {t('cal.today')}
+            </button>
+            <button className="ibtn sm bd" onClick={() => shift(1)} aria-label={t('cal.next')} title={t('cal.next')}>
+              <IconArrowLeft size={16} style={{ transform: 'scaleX(-1)' }} />
+            </button>
+          </div>
+          <span className="grow" />
+          <div className="chips wrap" role="group" aria-label={t('cal.filters')}>
+            {KINDS.map((k) => (
+              <button key={k} className={`chip cal-chip${show.has(k) ? ' on' : ''}`} aria-pressed={show.has(k)} onClick={() => toggle(k)}>
+                <span className={`cal-sw ${k}`} aria-hidden="true" />
+                {t(k === 'air' ? 'cal.fAir' : k === 'plan' ? 'cal.fPlan' : 'cal.fSeason')}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {!connected ? (
+          <div className="banner">
+            <p>{t('home.notConnected', { site: siteName(source) })}</p>
+            <Link to="/settings" className="btn pri">
+              {t('home.connectSite', { site: siteName(source) })}
+            </Link>
+          </div>
+        ) : (
+          <div className="cal-body">
+            <section className="cal-grid" aria-label={monthTitle} aria-busy={cal.isPending}>
+              <div className="cal-dow">
+                {dow.map((d) => (
+                  <div key={d}>{d}</div>
+                ))}
+              </div>
+              {weeks.map((w, wi) => (
+                <div
+                  key={dayKey(w.ws)}
+                  className={`cal-week${pop?.week === wi ? ' has-pop' : ''}`}
+                  style={{ '--lanes': w.lanes } as CSSProperties}
+                >
+                  <div className="cal-days">
+                    {w.days.map((d) => {
+                      const k = dayKey(d);
+                      const eps = episodesOn(entries, d);
+                      return (
+                        <button
+                          key={k}
+                          className={`cal-day${k === sel ? ' sel' : ''}${d.getMonth() !== month ? ' out' : ''}`}
+                          onClick={() => {
+                            setPop(null);
+                            go(ym, k);
+                          }}
+                          aria-pressed={k === sel}
+                          aria-label={`${new Intl.DateTimeFormat(lang, { dateStyle: 'full' }).format(d)}${eps.length ? ` · ${eps.length} EP` : ''}`}
+                        >
+                          <span className={`cal-num${k === today ? ' today' : ''}`}>{d.getDate()}</span>
+                          {!!eps.length && (
+                            <span className="cal-eps">
+                              {eps.slice(0, 5).map((h) => (
+                                <i key={keyOf(h.entry)} style={{ background: colorOf(h.entry) }} />
+                              ))}
+                              <b className="mono">{eps.length} EP</b>
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="cal-bars">
+                    {w.bars.map((b) => {
+                      const label = barLabel(t, lang, b);
+                      const k = keyOf(b.entry);
+                      const on = pop?.key === k && pop.week === wi;
+                      return (
+                        <button
+                          key={k}
+                          className={`cal-bar${on ? ' on' : ''}`}
+                          style={barStyle(b, colorOf(b.entry))}
+                          title={label}
+                          aria-expanded={on}
+                          onClick={() => setPop(on ? null : { key: k, week: wi })}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {popEntry && popInfo && pop?.week === wi && (() => {
+                    const b = w.bars.find((x) => keyOf(x.entry) === pop.key);
+                    if (!b) return null;
+                    const below = wi < weeks.length - 2;
+                    const style: CSSProperties = {
+                      ...(b.c0 <= 3 ? { left: `calc(${b.c0} / 7 * 100% + 6px)` } : { right: `calc(${6 - b.c1} / 7 * 100% + 6px)` }),
+                      ...(below ? { top: 34 + (b.lane + 1) * 25 + 2 } : { bottom: `calc(100% - ${34 + b.lane * 25 - 6}px)` }),
+                    };
+                    const c = colorOf(popEntry);
+                    return (
+                      <div className="cal-pop" role="dialog" aria-label={popEntry.title} ref={popRef} style={style}>
+                        <div className="cal-pop-head">
+                          {popEntry.image ? (
+                            <img className="cal-cover" src={popEntry.image} alt="" loading="lazy" style={{ background: c }} />
+                          ) : (
+                            <span className="cal-cover" style={{ background: c }} />
+                          )}
+                          <div className="cal-pop-main">
+                            <div className="cal-pop-title">{popEntry.title}</div>
+                            <div className={`mono cal-pop-st ${popEntry.kind === 'air' ? 'air' : 'plan'}`}>{popInfo.status}</div>
+                            {popInfo.fmt && <div className="mono cal-pop-fmt">{popInfo.fmt}</div>}
+                          </div>
+                          <button className="ibtn sm" onClick={() => setPop(null)} aria-label={t('cal.close')}>
+                            <IconClose size={14} />
+                          </button>
+                        </div>
+                        <dl className="cal-pop-rows">
+                          {popInfo.rows.map(([k, v]) => (
+                            <div key={k}>
+                              <dt>{k}</dt>
+                              <dd>{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <Link className="btn pri cal-pop-btn" to={detailTo(popEntry)} state={fromState}>
+                          {t('cal.viewDetail')}
+                        </Link>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ))}
+            </section>
+
+            <aside className="cal-side">
+              <section className="cal-card">
+                <span className="lbl mono">// {t('cal.selDay')}</span>
+                <h2>{new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(selDate)}</h2>
+                {cal.isPending ? (
+                  <p className="muted">{t('cal.loading')}</p>
+                ) : agenda.length ? (
+                  <div className="cal-list">
+                    {agenda.map((a) => (
+                      <Link key={keyOf(a.entry) + a.meta} className="cal-row" to={detailTo(a.entry)} state={fromState}>
+                        <span className="cal-stripe" style={{ background: colorOf(a.entry) }} />
+                        <span className="cal-row-main">
+                          <span className="cal-row-title">{a.entry.title}</span>
+                          <span className="mono cal-row-meta">{a.meta}</span>
+                        </span>
+                        <span className="mono cal-row-time">{a.time}</span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">{t('cal.noDay')}</p>
+                )}
+                <p className="muted small">{t('cal.localTime')}</p>
+              </section>
+
+              <section className="cal-card">
+                <span className="lbl mono">// {t('cal.upcoming')}</span>
+                {upcoming.length ? (
+                  <div className="cal-list">
+                    {upcoming.map((e) => {
+                      const d = parseDay(e.start);
+                      return (
+                        <Link key={keyOf(e)} className="cal-row up" to={detailTo(e)} state={fromState}>
+                          <span className="cal-stripe" style={{ background: colorOf(e) }} />
+                          <span className="cal-date">
+                            <b>{d.getDate()}</b>
+                            <span className="mono">
+                              {shortMon(d)} {String(d.getFullYear()).slice(2)}
+                            </span>
+                          </span>
+                          <span className="cal-row-main">
+                            <span className="cal-row-title">{e.title}</span>
+                            <span className={`mono cal-row-meta ${e.kind}`}>
+                              {e.kind === 'season'
+                                ? t('cal.seasonStart', { s: approxText(e.approx, lang).toUpperCase() })
+                                : e.premiereExact
+                                  ? t('cal.exact')
+                                  : t('cal.estimated')}
+                            </span>
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  !cal.isPending && <p className="muted">{t('cal.noUpcoming')}</p>
+                )}
+              </section>
+            </aside>
+            {cal.isError && (
+              <div className="banner err">
+                <p>{(cal.error as Error).message}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </>
+  );
+}

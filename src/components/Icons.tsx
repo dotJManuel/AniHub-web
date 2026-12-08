@@ -93,6 +93,12 @@ export const IconClose = (p: P) => (
     <path d="M18 6 6 18M6 6l12 12" />
   </Svg>
 );
+export const IconCalendar = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+    <path d="M16 2.5v4M8 2.5v4M3 10h18" />
+  </Svg>
+);
 export const IconFilter = (p: P) => (
   <Svg {...p}>
     <path d="M3 5h18l-7 8.5V19l-4-2v-3.5z" />

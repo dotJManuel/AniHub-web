@@ -4,7 +4,7 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStatus, useT, useTheme } from '../hooks';
 import * as service from '../lib/service';
 import type { ServiceId } from '../types';
-import { IconArrowLeft, IconBell, IconMoon, IconRefresh, IconSearch, IconSliders, IconSun } from './Icons';
+import { IconArrowLeft, IconBell, IconCalendar, IconMoon, IconRefresh, IconSearch, IconSliders, IconSun } from './Icons';
 import Segmented, { type SegOption } from './Segmented';
 
 export const SOURCES: SegOption<ServiceId>[] = [
@@ -72,6 +72,7 @@ export function MainHeader({
     queryClient.invalidateQueries({ queryKey: ['list'] });
     queryClient.invalidateQueries({ queryKey: ['unread'] });
     queryClient.invalidateQueries({ queryKey: ['eps'] });
+    queryClient.invalidateQueries({ queryKey: ['calendar'] });
     queryClient.invalidateQueries({ queryKey: ['notifications'] });
   };
 
@@ -86,6 +87,9 @@ export function MainHeader({
         <div className="hdr-actions">
           <Link to="/search" className="ibtn hide-m" aria-label={t('nav.search')} title={t('nav.search')}>
             <IconSearch />
+          </Link>
+          <Link to="/calendar" className="ibtn hide-m" aria-label={t('nav.calendar')} title={t('nav.calendar')}>
+            <IconCalendar />
           </Link>
           {!hideSync && (
             <button className={`ibtn${syncing ? ' spin' : ''}`} onClick={sync} aria-label={t('hdr.sync')} title={t('hdr.sync')}>

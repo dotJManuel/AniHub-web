@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SubHeader } from '../components/Header';
 import { IconArrowUpRight, IconClose, IconPlay } from '../components/Icons';
@@ -30,6 +30,9 @@ export default function Detail() {
   const svc = params.service as ServiceId;
   const type = params.type as MediaType;
   const id = Number(params.id);
+  // Si se abrió desde el calendario, "volver" regresa a él con el mismo mes y día.
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const fromCalendar = from && from.startsWith('/calendar') ? from : null;
 
   const detail = useQuery({
     queryKey: ['detail', svc, type, id],
@@ -52,7 +55,7 @@ export default function Detail() {
 
   return (
     <>
-      <SubHeader backLabel={t('back.list')} path={`~/${type}/${merged ? slugify(merged.title) : '…'}`}>
+      <SubHeader backTo={fromCalendar || '/'} backLabel={fromCalendar ? t('back.calendar') : t('back.list')} path={`~/${type}/${merged ? slugify(merged.title) : '…'}`}>
         {/* Cada sitio es independiente: el detalle muestra y guarda solo en el sitio desde el que se abrió. */}
         <span className="pill" title={t('sourceTitle')}>{siteName(svc)}</span>
       </SubHeader>

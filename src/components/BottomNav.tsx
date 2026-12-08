@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useT } from '../hooks';
-import { IconBell, IconGrid, IconSearch, IconSliders } from './Icons';
+import { IconBell, IconCalendar, IconGrid, IconSearch, IconSliders } from './Icons';
 import { useUnreadCount } from './Header';
 
 // Geometría de la barra flotante (px). Ver el valle en `barPath`.
@@ -28,7 +28,7 @@ function barPath(W: number, cx: number | null): string {
 
 interface Item {
   to: string;
-  key: 'nav.list' | 'nav.search' | 'nav.activity' | 'nav.settings';
+  key: 'nav.list' | 'nav.search' | 'nav.calendar' | 'nav.activity' | 'nav.settings';
   icon: ReactNode;
   exact?: boolean;
   badge?: boolean;
@@ -44,6 +44,7 @@ export default function BottomNav() {
   const items: Item[] = [
     { to: '/', key: 'nav.list', icon: <IconGrid size={20} />, exact: true },
     { to: '/search', key: 'nav.search', icon: <IconSearch size={20} /> },
+    { to: '/calendar', key: 'nav.calendar', icon: <IconCalendar size={20} /> },
     { to: '/notifications', key: 'nav.activity', icon: <IconBell size={20} />, badge: !!unread.data },
     { to: '/settings', key: 'nav.settings', icon: <IconSliders size={20} /> },
   ];

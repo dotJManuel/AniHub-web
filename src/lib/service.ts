@@ -4,6 +4,7 @@ import * as mal from '../providers/mal';
 import { computeStatus } from './model';
 import * as storage from './storage';
 import type {
+  CalEntry,
   Detail,
   EntryInput,
   Extras,
@@ -79,6 +80,11 @@ export async function getUser(service: ServiceId): Promise<{ id: number; name: s
 // Total de animes de ese sitio: estadística del perfil, no la lista "viendo".
 export function getAnimeTotal(service: ServiceId): Promise<number> {
   return service === 'mal' ? mal.getAnimeTotal() : anilist.getAnimeTotal();
+}
+
+// Calendario: animes en emisión que veo y planeados sin estrenar (solo del sitio indicado).
+export function getCalendar(service: ServiceId): Promise<CalEntry[]> {
+  return service === 'mal' ? mal.getCalendar() : anilist.getCalendar();
 }
 
 // Buscador global: una página (12) de resultados de un tipo, solo en el sitio indicado.

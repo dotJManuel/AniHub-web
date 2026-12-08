@@ -164,6 +164,36 @@ export interface SearchPage {
   hasMore: boolean;
 }
 
+// --- Calendario ---------------------------------------------------------------
+// 'air' = lo que veo y está en emisión · 'plan' = planeado con fecha de estreno exacta ·
+// 'season' = planeado del que solo se sabe la temporada, el mes o el año (se coloca al inicio, aproximado).
+export type CalKind = 'air' | 'plan' | 'season';
+
+export interface CalEntry {
+  provider: ServiceId;
+  id: number;
+  title: string;
+  image: string; // portada pequeña
+  color: string | null; // color dominante de la portada (AniList lo da; en MAL se calcula en la UI)
+  kind: CalKind;
+  listStatus: Status;
+  start: string; // AAAA-MM-DD (día local); en 'season' es el primer día de la temporada/mes/año
+  end: string | null; // AAAA-MM-DD; null = un solo día (o sin fin si `open`)
+  endEstimated: boolean; // fin calculado con nº de episodios × semanas
+  open: boolean; // en emisión sin fin conocido ni nº de episodios
+  approx: string; // "Summer 2027", "2027-04", "2027" cuando el inicio es aproximado ('' si es exacto)
+  episodes: number | null;
+  progress: number;
+  // Un horario semanal de referencia (segundos Unix) y el episodio que sale en él (null: MAL no lo dice).
+  slotAt: number | null;
+  slotEp: number | null;
+  premiereAt: number | null; // hora del estreno si se conoce
+  premiereExact: boolean;
+  format: string;
+  duration: number | null;
+  source: string;
+}
+
 // Estados de lista que se pueden ver en "Mi lista" (REPEATING cuenta como "viendo").
 export type ListStatus = 'WATCHING' | 'COMPLETED' | 'PAUSED' | 'DROPPED' | 'PLANNING';
 export const LIST_STATUSES: ListStatus[] = ['WATCHING', 'COMPLETED', 'PAUSED', 'DROPPED', 'PLANNING'];
