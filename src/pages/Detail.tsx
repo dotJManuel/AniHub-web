@@ -146,6 +146,8 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
     queryClient.invalidateQueries({ queryKey: ['detail', d.provider, d.type, d.id] });
     queryClient.invalidateQueries({ queryKey: ['list', d.provider] });
     queryClient.invalidateQueries({ queryKey: ['search', d.provider] });
+    // El calendario solo muestra lo que estás viendo o tienes planeado: si pasa a Terminado, deja de salir.
+    queryClient.invalidateQueries({ queryKey: ['calendar', d.provider] });
     setSaved(entry);
     if (isMobile()) setOpen(false);
     toast(t('mylist.savedTo', { site: siteName(d.provider) }));

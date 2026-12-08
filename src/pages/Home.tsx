@@ -113,7 +113,11 @@ export default function Home() {
       if (ctx) setProgressLocal(source, type, item.id, ctx.prev);
       toast(t('home.notSaved', { msg: e.message }), true);
     },
-    onSuccess: (_r, { next }) => toast(t('home.saved', { site: siteName(source), n: next })),
+    onSuccess: (_r, { next }) => {
+      toast(t('home.saved', { site: siteName(source), n: next }));
+      // Al llegar al último episodio puede pasar a Terminado: el calendario se vuelve a pedir.
+      if (type === 'anime') queryClient.invalidateQueries({ queryKey: ['calendar', source] });
+    },
     onSettled: () => setBusyId(null),
   });
 
