@@ -8,8 +8,11 @@ import { useAuthStatus, useLang, usePref, useSource, useT, type TFn } from '../h
 import {
   addDays,
   averageImageColor,
+  barsOnDay,
+  capWeek,
   dayKey,
   diffDays,
+  distinctColors,
   episodesOn,
   hashColor,
   inkFor,
@@ -29,7 +32,9 @@ const keyOf = (e: CalEntry) => `${e.provider}:${e.id}`;
 const COLOR_CACHE = 'calColors';
 
 // Colores por anime: el de la portada (AniList) o, en MAL, el promedio de la portada (guardado en caché).
+// Después se separan los tonos parecidos para que cada anime se distinga (distinctColors).
 function useColors(entries: CalEntry[] | undefined) {
+  const failed = useRef(new Set<string>());
   const [cache, setCache] = useState<Record<string, string>>(() => {
     try {
       return JSON.parse(localStorage.getItem(COLOR_CACHE) || '{}');
@@ -38,7 +43,7 @@ function useColors(entries: CalEntry[] | undefined) {
     }
   });
   useEffect(() => {
-    const missing = (entries || []).filter((e) => !e.color && e.image && !cache[keyOf(e)]);
+    const missing = (entries || []).filter((e) => !e.color && e.image && !cache[keyOf(e)] && !failed.current.has(keyOf(e)));
     if (!missing.length) return;
     let alive = true;
     (async () => {
@@ -46,7 +51,8 @@ function useColors(entries: CalEntry[] | undefined) {
       for (let i = 0; i < missing.length; i += 4) {
         const part = missing.slice(i, i + 4);
         const res = await Promise.all(part.map((e) => averageImageColor(e.image)));
-        part.forEach((e, j) => (found[keyOf(e)] = res[j] || hashColor(keyOf(e))));
+        // Solo se guarda el color real; si la portada falla se usa el de respaldo sin cachearlo.
+        part.forEach((e, j) => (res[j] ? (found[keyOf(e)] = res[j]!) : failed.current.add(keyOf(e))));
         if (!alive) return;
       }
       setCache((c) => {
@@ -63,22 +69,32 @@ function useColors(entries: CalEntry[] | undefined) {
       alive = false;
     };
   }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (e: CalEntry) => tuneColor(e.color || cache[keyOf(e)] || hashColor(keyOf(e)));
+  const palette = useMemo(() => {
+    const rank = { air: 0, plan: 1, season: 2 } as const;
+    const list = [...(entries || [])].sort((a, b) => rank[a.kind] - rank[b.kind] || a.start.localeCompare(b.start) || keyOf(a).localeCompare(keyOf(b)));
+    return distinctColors(list.map((e) => ({ key: keyOf(e), color: e.color || cache[keyOf(e)] || hashColor(keyOf(e)) })));
+  }, [entries, cache]);
+  return (e: CalEntry) => palette[keyOf(e)] || tuneColor(e.color || hashColor(keyOf(e)));
 }
 
 // Estilo de barra: en emisión = relleno sólido; estreno exacto = tinte + borde; solo temporada = borde punteado.
-function barStyle(b: Bar, c: string): CSSProperties {
-  const r = `${b.contL ? 0 : 5}px ${b.contR ? 0 : 5}px ${b.contR ? 0 : 5}px ${b.contL ? 0 : 5}px`;
-  const base: CSSProperties = { gridColumn: `${b.c0 + 1} / span ${b.c1 - b.c0 + 1}`, gridRow: b.lane + 1, borderRadius: r };
-  if (b.entry.kind === 'air') return { ...base, background: c, color: inkFor(c) };
+function barPaint(kind: CalKind, c: string, contL = false): CSSProperties {
+  if (kind === 'air') return { background: c, color: inkFor(c) };
   return {
-    ...base,
     background: `${c}2e`,
     color: 'var(--tx)',
-    border: `1px ${b.entry.kind === 'season' ? 'dashed' : 'solid'} ${c}`,
-    borderLeftWidth: b.entry.kind === 'plan' && !b.contL ? 3 : 1,
+    border: `1px ${kind === 'season' ? 'dashed' : 'solid'} ${c}`,
+    borderLeftWidth: kind === 'plan' && !contL ? 3 : 1,
   };
 }
+
+function barStyle(b: Bar, c: string): CSSProperties {
+  const r = `${b.contL ? 0 : 5}px ${b.contR ? 0 : 5}px ${b.contR ? 0 : 5}px ${b.contL ? 0 : 5}px`;
+  return { gridColumn: `${b.c0 + 1} / span ${b.c1 - b.c0 + 1}`, gridRow: b.lane + 1, borderRadius: r, ...barPaint(b.entry.kind, c, b.contL) };
+}
+
+// Filas de barras visibles por semana; con más, la última fila muestra "+N" por día.
+const MAX_LANES = 5;
 
 // "Summer 2027" tal cual; "2027-04" -> "abril de 2027".
 const approxText = (a: string, lang: string) => (/^\d{4}-\d{2}$/.test(a) ? fmtPartialDate(a, lang) : a);
@@ -180,20 +196,21 @@ export default function Calendar() {
       monthWeeks(year, month).map((ws) => ({
         ws,
         days: Array.from({ length: 7 }, (_, i) => addDays(ws, i)),
-        ...layoutWeek(entries, ws),
+        ...capWeek(layoutWeek(entries, ws), MAX_LANES),
       })),
     [year, month, entries],
   );
 
   // Ficha flotante de un anime (clic en su barra); se cierra con Esc o con un clic fuera.
-  const [pop, setPop] = useState<{ key: string; week: number } | null>(null);
+  // key = anime abierto; day = columna cuyo "+N" se abrió (lista del día). Ambos: ficha abierta desde esa lista.
+  const [pop, setPop] = useState<{ week: number; key?: string; day?: number } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   useEffect(() => setPop(null), [ym, filterPref, source]);
   useEffect(() => {
     if (!pop) return;
     const onDown = (ev: MouseEvent) => {
       const el = ev.target as HTMLElement;
-      if (popRef.current?.contains(el) || el.closest('.cal-bar')) return;
+      if (popRef.current?.contains(el) || el.closest('.cal-bar, .cal-more')) return;
       setPop(null);
     };
     const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && setPop(null);
@@ -291,6 +308,7 @@ export default function Calendar() {
                   key={dayKey(w.ws)}
                   className={`cal-week${pop?.week === wi ? ' has-pop' : ''}`}
                   style={{ '--lanes': w.lanes } as CSSProperties}
+                  data-more={w.more.some(Boolean) || undefined}
                 >
                   <div className="cal-days">
                     {w.days.map((d) => {
@@ -324,10 +342,10 @@ export default function Calendar() {
                     {w.bars.map((b) => {
                       const label = barLabel(t, lang, b);
                       const k = keyOf(b.entry);
-                      const on = pop?.key === k && pop.week === wi;
+                      const on = pop?.key === k && pop.week === wi && pop.day == null;
                       return (
                         <button
-                          key={k}
+                          key={`${k}-${b.c0}`}
                           className={`cal-bar${on ? ' on' : ''}`}
                           style={barStyle(b, colorOf(b.entry))}
                           title={label}
@@ -338,19 +356,70 @@ export default function Calendar() {
                         </button>
                       );
                     })}
+                    {w.more.map((n, c) => {
+                      if (!n) return null;
+                      const open = pop?.week === wi && pop.day === c;
+                      return (
+                        <button
+                          key={`more-${c}`}
+                          className={`cal-more${open ? ' on' : ''}`}
+                          style={{ gridColumn: c + 1, gridRow: w.lanes }}
+                          aria-expanded={open}
+                          aria-label={t('cal.moreAria', { n })}
+                          onClick={() => setPop(open ? null : { week: wi, day: c })}
+                        >
+                          {t('cal.more', { n })}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {popEntry && popInfo && pop?.week === wi && (() => {
-                    const b = w.bars.find((x) => keyOf(x.entry) === pop.key);
+                  {pop?.week === wi && (() => {
+                    // Ancla: la barra abierta, o la celda "+N" del día cuando se abrió desde su lista.
+                    const b = pop.day != null ? { c0: pop.day, c1: pop.day, lane: w.lanes - 1 } : w.bars.find((x) => keyOf(x.entry) === pop.key);
                     if (!b) return null;
                     const below = wi < weeks.length - 2;
                     const style: CSSProperties = {
                       ...(b.c0 <= 3 ? { left: `calc(${b.c0} / 7 * 100% + 6px)` } : { right: `calc(${6 - b.c1} / 7 * 100% + 6px)` }),
                       ...(below ? { top: 34 + (b.lane + 1) * 25 + 2 } : { bottom: `calc(100% - ${34 + b.lane * 25 - 6}px)` }),
                     };
+                    if (!popEntry || !popInfo) {
+                      if (pop.day == null) return null;
+                      const d = w.days[pop.day];
+                      return (
+                        <div className="cal-pop cal-pop-day" role="dialog" aria-label={new Intl.DateTimeFormat(lang, { dateStyle: 'full' }).format(d)} ref={popRef} style={style}>
+                          <div className="cal-pop-dayhead">
+                            <span className="mono">{dow[pop.day]}</span>
+                            <b>{d.getDate()}</b>
+                            <span className="grow" />
+                            <button className="ibtn sm" onClick={() => setPop(null)} aria-label={t('cal.close')}>
+                              <IconClose size={14} />
+                            </button>
+                          </div>
+                          <div className="cal-pop-list">
+                            {barsOnDay(w.all, pop.day).map((x) => (
+                              <button
+                                key={keyOf(x.entry)}
+                                className="cal-bar"
+                                style={{ ...barPaint(x.entry.kind, colorOf(x.entry)), borderRadius: 5 }}
+                                title={x.entry.title}
+                                onClick={() => setPop({ ...pop, key: keyOf(x.entry) })}
+                              >
+                                {x.entry.title}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    }
                     const c = colorOf(popEntry);
                     return (
                       <div className="cal-pop" role="dialog" aria-label={popEntry.title} ref={popRef} style={style}>
                         <div className="cal-pop-head">
+                          {pop.day != null && (
+                            <button className="ibtn sm cal-pop-back" onClick={() => setPop({ week: wi, day: pop.day })} aria-label={t('cal.backDay')} title={t('cal.backDay')}>
+                              <IconArrowLeft size={14} />
+                            </button>
+                          )}
                           {popEntry.image ? (
                             <img className="cal-cover" src={popEntry.image} alt="" loading="lazy" style={{ background: c }} />
                           ) : (
