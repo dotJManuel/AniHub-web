@@ -682,8 +682,14 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
   .cal-bars { padding: 30px 1px 0; grid-auto-rows: 16px; row-gap: 2px; }
   .cal-full { display: none; }
   .cal-short { display: inline; }
-  .cal-more { pointer-events: none; height: 16px; padding: 0 3px; margin: 0; font-size: 10px; line-height: 16px; }
+  .cal-more { height: 16px; padding: 0 3px; margin: 0; font-size: 10px; line-height: 16px; color: var(--blue); }
   .cal-bar { pointer-events: none; height: 16px; padding: 0 3px; margin: 0 1px; font-size: 10px; line-height: 14px; letter-spacing: -0.01em; text-overflow: clip; }
-  .cal-pop { display: none; }
+  /* "+N" abre la lista del día como hoja inferior (sobre la barra de navegación); la ficha flotante no se usa */
+  .cal-pop:not(.cal-pop-day) { display: none; }
+  .cal-pop-day { position: fixed; left: 12px !important; right: 12px !important; top: auto !important; bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important; width: auto; max-width: none; z-index: 60; }
+  .cal-pop-day .cal-pop-list { max-height: 50vh; }
+  .cal-pop-day .cal-bar { height: 30px; line-height: 28px; font-size: 13px; padding: 0 10px; pointer-events: auto; }
+  .cal-pop-day .cal-full { display: inline; }
+  .cal-pop-day .cal-short { display: none; }
   .cal-side { flex-basis: 100%; }
 }

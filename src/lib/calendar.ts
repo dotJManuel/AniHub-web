@@ -333,8 +333,12 @@ export interface WeekView {
 
 export function capWeek(l: { bars: Bar[]; lanes: number }, max: number): WeekView {
   const more = Array(7).fill(0) as number[];
-  if (l.lanes <= max) return { bars: l.bars, all: l.bars, lanes: l.lanes, more };
-  const keep = max - 1;
+  // Las barras que cruzan toda la semana (lo que estás viendo en emisión) nunca se ocultan: si no,
+  // saldría "+N" en los 7 días por los mismos animes. El límite solo recorta los días saturados.
+  const full = l.bars.filter((b) => b.c0 === 0 && b.c1 === 6).length;
+  const cap = Math.max(max, full + 2);
+  if (l.lanes <= cap) return { bars: l.bars, all: l.bars, lanes: l.lanes, more };
+  const keep = cap - 1;
   const hidden = Array.from({ length: 7 }, () => []) as Bar[][];
   for (const b of l.bars) if (b.lane >= keep) for (let c = b.c0; c <= b.c1; c++) hidden[c].push(b);
   // Como Google: si en un día solo queda oculta una barra, se muestra en la última fila en vez de "+1".
@@ -357,7 +361,7 @@ export function capWeek(l: { bars: Bar[]; lanes: number }, max: number): WeekVie
     b.contL = orig.contL || b.c0 > orig.c0;
     b.contR = orig.contR || b.c1 < orig.c1;
   }
-  return { bars, all: l.bars, lanes: max, more };
+  return { bars, all: l.bars, lanes: cap, more };
 }
 
 // Barras que tocan un día (columna) de la semana, en orden de fila.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MainHeader } from '../components/Header';
 import { IconArrowLeft, IconClose } from '../components/Icons';
@@ -159,6 +159,7 @@ export default function Calendar() {
   const [source, setSource] = useSource();
   const connected = status[source];
   const location = useLocation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const today = dayKey(new Date());
 
@@ -405,7 +406,12 @@ export default function Calendar() {
                                 className="cal-bar"
                                 style={{ ...barPaint(x.entry.kind, colorOf(x.entry)), borderRadius: 5 }}
                                 title={x.entry.title}
-                                onClick={() => setPop({ ...pop, key: keyOf(x.entry) })}
+                                onClick={() =>
+                                  // En móvil la lista sale como hoja inferior y no hay ficha flotante: se abre el detalle.
+                                  window.matchMedia('(max-width: 640px)').matches
+                                    ? navigate(detailTo(x.entry), { state: fromState })
+                                    : setPop({ ...pop, key: keyOf(x.entry) })
+                                }
                               >
                                 {x.entry.title}
                               </button>
