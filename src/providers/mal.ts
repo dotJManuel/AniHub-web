@@ -1,6 +1,6 @@
 // Provider de MyAnimeList (API v2 REST), siempre a través del proxy (sin CORS en MAL).
 import { PROXY_URL } from '../config';
-import { nextBroadcastAt } from '../lib/format';
+import { jstToUnix, nextBroadcastAt } from '../lib/format';
 import { ensureMalToken } from '../lib/auth';
 import { tr } from '../lib/i18n';
 import type {
@@ -168,11 +168,14 @@ export async function getExtras(id: number, type: MediaType): Promise<Extras> {
   return out;
 }
 
+// Clasificación por edad de MAL (códigos de la API) a su etiqueta habitual.
+const RATING: Record<string, string> = { g: 'G', pg: 'PG', pg_13: 'PG-13', r: 'R-17+', 'r+': 'R+', rx: 'Rx' };
+
 export async function getDetail(id: number, type: MediaType): Promise<Detail> {
   const common =
     'id,title,main_picture,alternative_titles,start_date,end_date,synopsis,mean,rank,' +
     'popularity,num_list_users,genres,media_type,status,rating,source,studios,my_list_status';
-  const fields = type === 'anime' ? `${common},num_episodes,start_season` : `${common},num_chapters,num_volumes`;
+  const fields = type === 'anime' ? `${common},num_episodes,start_season,broadcast,average_episode_duration` : `${common},num_chapters,num_volumes`;
   const m = await apiFetch(`/${type}/${id}?fields=${fields}`);
   const ls = m.my_list_status || {};
   return {
@@ -205,6 +208,14 @@ export async function getDetail(id: number, type: MediaType): Promise<Detail> {
     genres: (m.genres || []).map((g: any) => g.name),
     studios: (m.studios || []).map((s: any) => s.name),
     source: m.source ? String(m.source).replace(/_/g, ' ') : '',
+    startDate: m.start_date || '',
+    endDate: m.end_date || '',
+    // MAL no da el horario del episodio 1: se estima con la fecha de estreno + la hora de emisión (JST).
+    premiereAt: m.status === 'not_yet_aired' ? jstToUnix(m.start_date, m.broadcast?.start_time) : null,
+    premiereExact: false,
+    broadcastAt: type === 'anime' && m.status === 'currently_airing' ? nextBroadcastAt(m.broadcast) : null,
+    duration: m.average_episode_duration ? Math.round(m.average_episode_duration / 60) : null,
+    rating: RATING[m.rating] || '',
     description: m.synopsis || '',
     externalLinks: [],
     streaming: [],

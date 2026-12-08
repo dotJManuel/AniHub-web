@@ -144,3 +144,42 @@ export function cleanSynopsis(raw: string): { text: string; source: string } {
   text = text.replace(/\[\s*Written by MAL Rewrite\s*\]\s*$/i, '').trim();
   return { text: text.replace(/\n{3,}/g, '\n\n'), source };
 }
+
+// --- Fechas para el detalle (formato según el idioma de la app) ---------------------------------
+
+// Fecha que puede ser parcial: "2027" -> 2027 · "2027-01" -> enero de 2027 · "2027-01-10" -> 10 ene 2027.
+export function fmtPartialDate(s: string, lang: string): string {
+  const m = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/.exec(s || '');
+  if (!m) return '';
+  const [, y, mo, d] = m;
+  if (!mo) return y;
+  const date = new Date(Date.UTC(+y, +mo - 1, d ? +d : 1));
+  const opts: Intl.DateTimeFormatOptions = d
+    ? { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }
+    : { month: 'long', year: 'numeric', timeZone: 'UTC' };
+  return new Intl.DateTimeFormat(lang, opts).format(date);
+}
+
+// Fecha y hora locales de un momento (segundos Unix): "dom, 10 ene 2027, 23:30".
+export function fmtDateTime(unix: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(
+    new Date(unix * 1000),
+  );
+}
+
+// Día de la semana y hora locales de un horario semanal: { day: "domingo", time: "23:30" }.
+export function weekdayTime(unix: number, lang: string): { day: string; time: string } {
+  const d = new Date(unix * 1000);
+  return {
+    day: new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(d),
+    time: new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(d),
+  };
+}
+
+// Fecha + hora de Japón (JST, UTC+9) a segundos Unix: "2027-01-10" + "23:30".
+export function jstToUnix(date: string, time: string): number | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+  const t = /^(\d{1,2}):(\d{2})/.exec(time || '');
+  if (!d || !t) return null;
+  return Math.floor((Date.UTC(+d[1], +d[2] - 1, +d[3], +t[1], +t[2]) - 9 * 3600 * 1000) / 1000);
+}

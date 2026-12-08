@@ -79,6 +79,16 @@ export interface Detail {
   genres: string[];
   studios: string[];
   source: string;
+  // Fechas de emisión/publicación tal cual las da el sitio (pueden ser parciales: AAAA, AAAA-MM o AAAA-MM-DD).
+  startDate: string;
+  endDate: string;
+  // Estreno (segundos Unix) de lo que aún no sale: exacto en AniList, estimado en MAL (fecha + horario semanal).
+  premiereAt: number | null;
+  premiereExact: boolean;
+  // Próximo horario semanal (segundos Unix) de lo que está en emisión, para mostrar día y hora locales.
+  broadcastAt: number | null;
+  duration: number | null; // minutos por episodio
+  rating: string; // clasificación por edad
   description: string;
   externalLinks: Link[];
   streaming: Link[];

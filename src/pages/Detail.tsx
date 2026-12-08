@@ -5,8 +5,8 @@ import { SubHeader } from '../components/Header';
 import { IconArrowUpRight, IconClose, IconPlay } from '../components/Icons';
 import StatPanel, { type StatCell } from '../components/StatPanel';
 import { siteName } from '../components/Tile';
-import { useMediaStatus, useT, useToast, type TFn } from '../hooks';
-import { cleanSynopsis, fmtNum, initials, longCountdown, slugify } from '../lib/format';
+import { useLang, useMediaStatus, useT, useToast, type TFn } from '../hooks';
+import { cleanSynopsis, fmtDateTime, fmtNum, fmtPartialDate, initials, longCountdown, slugify, weekdayTime } from '../lib/format';
 import * as service from '../lib/service';
 import type { Detail as DetailT, EntryInput, Link as LinkT, MediaType, ServiceId, ServiceList, Status } from '../types';
 
@@ -78,6 +78,7 @@ export default function Detail() {
 function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }) {
   const t = useT();
   const mediaStatus = useMediaStatus();
+  const { lang } = useLang();
   const toast = useToast();
   const queryClient = useQueryClient();
   const isAnime = d.type === 'anime';
@@ -194,6 +195,25 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
   if (behind != null) cells.push({ k: 'BEHIND', v: fmtNum(behind) });
   if (d.provider === 'mal' && d.source) cells.push({ k: 'SOURCE', v: d.source.charAt(0).toUpperCase() + d.source.slice(1) });
 
+  // Información de emisión: estreno (lo que aún no sale), inicio/fin, horario, duración, origen y clasificación.
+  const info: [string, string][] = [];
+  if (d.status === 'NOT_YET_RELEASED') {
+    if (d.premiereAt) {
+      const when = `${fmtDateTime(d.premiereAt, lang)}${d.premiereExact ? '' : ' ' + t('info.approx')}`;
+      const left = d.premiereAt > Date.now() / 1000 ? ` · ${t('info.in', { time: longCountdown({ episode: 1, at: d.premiereAt }) })}` : '';
+      info.push([t('info.premiere'), when + left]);
+    } else {
+      info.push([t('info.premiere'), d.startDate ? fmtPartialDate(d.startDate, lang) : d.season || t('info.tba')]);
+    }
+  } else {
+    if (d.startDate) info.push([t('info.started'), fmtPartialDate(d.startDate, lang)]);
+    if (d.endDate) info.push([t('info.ended'), fmtPartialDate(d.endDate, lang)]);
+  }
+  if (isAnime && d.broadcastAt) info.push([t('info.broadcast'), t('info.broadcastVal', weekdayTime(d.broadcastAt, lang))]);
+  if (isAnime && d.duration) info.push([t('info.duration'), t('info.durationVal', { n: d.duration })]);
+  if (d.source) info.push([t('info.source'), d.source.charAt(0).toUpperCase() + d.source.slice(1)]);
+  if (d.rating) info.push([t('info.rating'), d.rating]);
+
   const studio = d.studios[0];
   const h = hueOf(d.title);
 
@@ -263,6 +283,19 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
                   <span key={g} className="pill">{g}</span>
                 ))}
               </div>
+            </div>
+          )}
+          {info.length > 0 && (
+            <div className="dsec">
+              <span className="lbl">// {t('detail.info')}</span>
+              <dl className="info-list">
+                {info.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           )}
           {d.characters.length > 0 && (

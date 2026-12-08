@@ -420,6 +420,12 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 .nrow .ago { font: 400 11px 'Geist Mono', monospace; color: var(--mu); }
 .nrow .unread { width: 8px; height: 8px; border-radius: 50%; background: var(--ac); }
 
+/* Información del detalle (fechas, horario, duración…) */
+.info-list { display: grid; gap: 8px; margin: 0; }
+.info-list > div { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 16px; align-items: baseline; }
+.info-list dt { font: 500 12px 'Geist Mono', monospace; color: var(--mu); }
+.info-list dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+
 /* ==========================================================================
    Navegación inferior (móvil) y toast
    ========================================================================== */

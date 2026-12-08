@@ -182,6 +182,12 @@ function fuzzyToStr(fd?: { year?: number; month?: number; day?: number } | null)
   }
   return '';
 }
+// Fecha de AniList que puede venir incompleta -> "AAAA", "AAAA-MM" o "AAAA-MM-DD" ('' si no hay año).
+function fuzzyPartial(fd?: { year?: number; month?: number; day?: number } | null) {
+  if (!fd?.year) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return fd.month ? (fd.day ? `${fd.year}-${p(fd.month)}-${p(fd.day)}` : `${fd.year}-${p(fd.month)}`) : String(fd.year);
+}
 function strToFuzzy(s: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
   return m ? { year: +m[1], month: +m[2], day: +m[3] } : { year: null, month: null, day: null };
@@ -199,6 +205,9 @@ query ($id: Int, $type: MediaType) {
     averageScore meanScore popularity favourites
     rankings { rank type allTime }
     status episodes chapters volumes format season seasonYear
+    startDate { year month day }
+    endDate { year month day }
+    duration source(version: 3) isAdult
     nextAiringEpisode { episode timeUntilAiring }
     genres
     description(asHtml: false)
@@ -246,7 +255,15 @@ export async function getDetail(id: number, type: MediaType): Promise<Detail> {
     season: m.season ? `${cap(m.season)} ${m.seasonYear || ''}`.trim() : '',
     genres: m.genres || [],
     studios: (m.studios?.nodes || []).map((s: any) => s.name),
-    source: '',
+    source: m.source ? String(m.source).replace(/_/g, ' ').toLowerCase() : '',
+    startDate: fuzzyPartial(m.startDate),
+    endDate: fuzzyPartial(m.endDate),
+    // AniList ya conoce el horario del episodio 1 cuando está anunciado (fecha y hora exactas).
+    premiereAt: m.status === 'NOT_YET_RELEASED' ? nextOf(m.nextAiringEpisode)?.at ?? null : null,
+    premiereExact: true,
+    broadcastAt: m.status === 'RELEASING' ? nextOf(m.nextAiringEpisode)?.at ?? null : null,
+    duration: m.duration ?? null,
+    rating: m.isAdult ? '18+' : '',
     description: m.description || '',
     externalLinks: links.filter((l) => l.type !== 'STREAMING').map(toLink),
     streaming: links.filter((l) => l.type === 'STREAMING').map(toLink),
