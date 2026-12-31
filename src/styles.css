@@ -693,3 +693,4 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
   .cal-pop-day .cal-short { display: none; }
   .cal-side { flex-basis: 100%; }
 }
+.cal-card { scroll-margin-bottom: 96px; }

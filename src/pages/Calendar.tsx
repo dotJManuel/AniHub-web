@@ -163,7 +163,17 @@ export default function Calendar() {
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const today = dayKey(new Date());
+  // "Hoy" se recalcula al volver a la app (en el móvil la PWA puede quedar abierta de un día para otro).
+  const [today, setToday] = useState(() => dayKey(new Date()));
+  useEffect(() => {
+    const refresh = () => document.visibilityState === 'visible' && setToday(dayKey(new Date()));
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   // Mes y día seleccionados viven en la URL: al volver del detalle se conservan.
   const mParam = params.get('m') || '';
@@ -191,6 +201,10 @@ export default function Calendar() {
     queryFn: () => service.getCalendar(source),
     enabled: connected,
     staleTime: 10 * 60_000,
+    // La app global desactiva el refetch al enfocar; aquí sí: al volver a la PWA en el móvil los datos
+    // pueden llevar horas viejos (se vuelve a pedir solo si pasaron más de staleTime).
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
   const colorOf = useColors(cal.data);
   const entries = useMemo(() => (cal.data || []).filter((e) => show.has(e.kind)), [cal.data, filterPref]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -212,22 +226,31 @@ export default function Calendar() {
   useEffect(() => setPop(null), [ym, filterPref, source]);
   useEffect(() => {
     if (!pop) return;
-    const onDown = (ev: MouseEvent) => {
+    const onDown = (ev: PointerEvent) => {
       const el = ev.target as HTMLElement;
       if (popRef.current?.contains(el) || el.closest('.cal-bar, .cal-more')) return;
       setPop(null);
     };
     const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && setPop(null);
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [pop]);
 
   const fromState = { from: `${location.pathname}?m=${ym}&d=${sel}` };
   const detailTo = (e: CalEntry) => `/detail/${e.provider}/anime/${e.id}`;
+
+  // En móvil la agenda del día queda bajo la cuadrícula (fuera de pantalla): al tocar un día se lleva a la vista.
+  const agendaRef = useRef<HTMLElement>(null);
+  const scrollAgenda = useRef(false);
+  useEffect(() => {
+    if (!scrollAgenda.current) return;
+    scrollAgenda.current = false;
+    agendaRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [sel]);
 
   const selDate = parseDay(sel);
   const agenda = useMemo(() => {
@@ -324,6 +347,7 @@ export default function Calendar() {
                           className={`cal-day${k === sel ? ' sel' : ''}${d.getMonth() !== month ? ' out' : ''}`}
                           onClick={() => {
                             setPop(null);
+                            scrollAgenda.current = k !== sel && window.matchMedia('(max-width: 640px)').matches;
                             go(ym, k);
                           }}
                           aria-pressed={k === sel}
@@ -456,7 +480,7 @@ export default function Calendar() {
             </section>
 
             <aside className="cal-side">
-              <section className="cal-card">
+              <section className="cal-card" ref={agendaRef}>
                 <span className="lbl mono">// {t('cal.selDay')}</span>
                 <h2>{new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(selDate)}</h2>
                 {cal.isPending ? (
