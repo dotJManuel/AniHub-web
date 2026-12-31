@@ -85,8 +85,8 @@ describe('toCalEntry', () => {
     expect(toCalEntry(p)?.kind).toBe('plan');
     expect(toCalEntry({ ...p, startDate: '2027', season: { season: 'FALL', year: 2027 } })?.kind).toBe('season');
   });
-  it('planeado sin ninguna fecha no se coloca', () => {
-    expect(toCalEntry(raw({ listStatus: 'PLANNING', media: 'NOT_YET_RELEASED', startDate: '' }))).toBeNull();
+  it('planeado sin ninguna fecha queda sin colocar', () => {
+    expect(toCalEntry(raw({ listStatus: 'PLANNING', media: 'NOT_YET_RELEASED', startDate: '' }))).toMatchObject({ undated: true, start: '' });
   });
   it('otros estados no van al calendario', () => {
     expect(toCalEntry(raw({ listStatus: 'COMPLETED' }))).toBeNull();

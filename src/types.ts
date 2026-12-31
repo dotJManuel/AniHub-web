@@ -195,6 +195,27 @@ export interface CalEntry {
   // Solo en la vista Mes: este elemento es UN episodio semanal (un día) de un anime en emisión.
   epLabel?: string; // "EP 9", "EP ~5"
   epLast?: boolean;
+  undated?: boolean; // planeado sin ninguna fecha: solo se coloca si el usuario le pone una
+  manual?: { start: boolean; end: boolean; eps: ManualHit[] }; // ajustes del usuario ya aplicados
+}
+
+// Fechas puestas a mano por el usuario (hora local). Se guardan en este dispositivo, no en el sitio.
+export interface ManualEp {
+  date: string; // AAAA-MM-DD
+  time: string; // HH:MM o '' (usa la hora habitual si se conoce)
+  follow: boolean; // los episodios siguientes continúan cada semana desde esta fecha
+}
+export interface ManualCal {
+  start?: string;
+  startTime?: string;
+  end?: string;
+  eps?: Record<string, ManualEp>; // clave: número de episodio
+}
+export interface ManualHit {
+  ep: number;
+  at: number; // segundos Unix
+  noTime: boolean;
+  follow: boolean;
 }
 
 // Estados de lista que se pueden ver en "Mi lista" (REPEATING cuenta como "viendo").

@@ -99,8 +99,8 @@ describe('toCalEntry', () => {
     expect(e.start).toBe('2027-10-01');
     expect(e.end).toBeNull();
   });
-  it('planeado sin ninguna fecha se descarta', () => {
-    expect(toCalEntry(raw({ listStatus: 'PLANNING', media: 'NOT_YET_RELEASED', startDate: '' }))).toBeNull();
+  it('planeado sin ninguna fecha queda sin colocar', () => {
+    expect(toCalEntry(raw({ listStatus: 'PLANNING', media: 'NOT_YET_RELEASED', startDate: '' }))).toMatchObject({ undated: true, start: '' });
   });
   it('el horario exacto del estreno manda sobre la fecha', () => {
     const premiereAt = unix('2027-05-10T03:00:00Z'); // 9 may 23:00 en Nueva York

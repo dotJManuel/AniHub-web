@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MainHeader } from '../components/Header';
+import CalEditor from '../components/CalEditor';
 import { IconArrowLeft, IconClose } from '../components/Icons';
 import { siteName } from '../components/Tile';
 import { useAuthStatus, useLang, usePref, useSource, useT, type TFn } from '../hooks';
 import {
   addDays,
+  applyManual,
   averageImageColor,
   barsOnDay,
   capWeek,
@@ -20,13 +22,14 @@ import {
   layoutWeek,
   weekItems,
   monthWeeks,
+  nextHit,
   parseDay,
   tuneColor,
   type Bar,
 } from '../lib/calendar';
 import { fmtDateTime, fmtPartialDate, weekdayTime } from '../lib/format';
 import * as service from '../lib/service';
-import type { CalEntry, CalKind } from '../types';
+import type { CalEntry, CalKind, ManualCal } from '../types';
 
 const KINDS: CalKind[] = ['air', 'plan', 'season'];
 const WEEK_S = 7 * 86_400;
@@ -122,9 +125,14 @@ function daysLeft(t: TFn, day: string, today: string): string {
 function infoOf(t: TFn, lang: string, e: CalEntry, today: string) {
   const rows: [string, string][] = [];
   const approx = ` ${t('info.approx')}`;
+  const manualEps = !!e.manual?.eps.length;
+  // Con episodios puestos a mano, el siguiente sale de ellos y no del horario semanal del sitio.
+  const next = manualEps ? nextHit(e, Date.now() / 1000) : null;
+  const nextRow = () => next && rows.push([t('cal.nextEp'), `${next.ep != null ? `EP ${next.approx ? '~' : ''}${next.ep} · ` : ''}${next.noTime ? fmtPartialDate(dayKey(new Date(next.at * 1000)), lang) : fmtDateTime(next.at, lang)}`]);
   if (e.kind === 'air') {
     rows.push([t('cal.progress'), `EP ${e.progress}${e.episodes ? ` / ${e.episodes}` : ''}`]);
-    if (e.slotAt) {
+    if (manualEps) nextRow();
+    else if (e.slotAt) {
       let at = e.slotAt;
       let k = 0;
       const now = Date.now() / 1000;
@@ -142,8 +150,13 @@ function infoOf(t: TFn, lang: string, e: CalEntry, today: string) {
   } else if (e.kind === 'plan') {
     const when = e.premiereAt ? fmtDateTime(e.premiereAt, lang) : fmtPartialDate(e.start, lang);
     rows.push([t('info.premiere'), `${when}${e.premiereExact ? '' : approx} · ${daysLeft(t, e.start, today)}`]);
+    nextRow();
     if (e.end) rows.push([t('cal.ends'), fmtPartialDate(e.end, lang) + (e.endEstimated ? approx : '')]);
+  } else if (e.undated) {
+    rows.push([t('info.premiere'), t('info.tba')]);
+    nextRow();
   } else {
+    nextRow();
     rows.push([t('info.premiere'), `${approxText(e.approx, lang)} → ${fmtPartialDate(e.start, lang)}${approx}`]);
     rows.push([t('cal.exact'), t('info.tba')]);
   }
@@ -207,7 +220,31 @@ export default function Calendar() {
     refetchOnReconnect: true,
   });
   const colorOf = useColors(cal.data);
-  const entries = useMemo(() => (cal.data || []).filter((e) => show.has(e.kind)), [cal.data, filterPref]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fechas puestas a mano (en este dispositivo), por "sitio:id".
+  const [manualPref, setManualPref] = usePref('calManual', '{}');
+  const manual = useMemo<Record<string, ManualCal>>(() => {
+    try {
+      return JSON.parse(manualPref) || {};
+    } catch {
+      return {};
+    }
+  }, [manualPref]);
+  const [editKey, setEditKey] = useState<string | null>(null);
+  const editRaw = editKey ? cal.data?.find((e) => keyOf(e) === editKey) : undefined;
+  const saveManual = (m: ManualCal | null) => {
+    if (!editKey) return;
+    const next = { ...manual };
+    if (m) next[editKey] = m;
+    else delete next[editKey];
+    setManualPref(JSON.stringify(next));
+    setEditKey(null);
+  };
+  const editBtn = (e: CalEntry) => (
+    <button type="button" className="cal-edit" onClick={() => setEditKey(keyOf(e))} aria-label={t('cal.editOf', { title: e.title })} title={t('cal.edit')}>
+      ✎
+    </button>
+  );
+  const entries = useMemo(() => (cal.data || []).map((e) => applyManual(e, manual[keyOf(e)])).filter((e) => show.has(e.kind)), [cal.data, filterPref, manual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const weeks = useMemo(
     () =>
@@ -228,7 +265,7 @@ export default function Calendar() {
     if (!pop) return;
     const onDown = (ev: PointerEvent) => {
       const el = ev.target as HTMLElement;
-      if (popRef.current?.contains(el) || el.closest('.cal-bar, .cal-more')) return;
+      if (el.closest('dialog') || popRef.current?.contains(el) || el.closest('.cal-bar, .cal-more')) return;
       setPop(null);
     };
     const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && setPop(null);
@@ -256,8 +293,8 @@ export default function Calendar() {
   const agenda = useMemo(() => {
     const eps = episodesOn(entries, selDate).map((h) => ({
       entry: h.entry,
-      time: hhmm(h.at, lang),
-      meta: `${h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP'}${h.last ? ` · ${h.approx || h.entry.endEstimated ? t('cal.lastApprox') : t('cal.lastEp')}` : ''}`,
+      time: h.noTime ? t('cal.allDay') : hhmm(h.at, lang),
+      meta: `${h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP'}${h.last ? ` · ${h.approx || h.entry.endEstimated ? t('cal.lastApprox') : t('cal.lastEp')}` : ''}${h.manual ? ` · ${t('cal.manualTag')}` : ''}`,
     }));
     const starts = entries
       .filter((e) => e.kind !== 'air' && e.start === sel)
@@ -276,6 +313,12 @@ export default function Calendar() {
         .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title))
         .slice(0, 12),
     [entries, today],
+  );
+
+  // Sin fecha de estreno, o en emisión sin horario: aquí se les puede poner una (en móvil no hay otra vía).
+  const noDate = useMemo(
+    () => entries.filter((e) => !e.manual?.eps.length && (e.undated || (e.kind === 'air' && !e.slotAt))).sort((a, b) => a.title.localeCompare(b.title)),
+    [entries],
   );
 
   const monthTitle = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
@@ -365,7 +408,7 @@ export default function Calendar() {
                       const on = pop?.key === k && pop.week === wi && pop.day == null;
                       return (
                         <button
-                          key={`${k}-${b.c0}`}
+                          key={`${k}-${b.c0}-${b.entry.epLabel || ''}`}
                           className={`cal-bar${on ? ' on' : ''}`}
                           style={barStyle(b, colorOf(b.entry))}
                           title={label}
@@ -420,7 +463,7 @@ export default function Calendar() {
                           <div className="cal-pop-list">
                             {barsOnDay(w.all, pop.day).map((x) => (
                               <button
-                                key={keyOf(x.entry)}
+                                key={`${keyOf(x.entry)}-${x.entry.epLabel || ''}`}
                                 className="cal-bar"
                                 style={{ ...barPaint(x.entry.kind, colorOf(x.entry)), borderRadius: 5 }}
                                 title={x.entry.title}
@@ -469,6 +512,9 @@ export default function Calendar() {
                             </div>
                           ))}
                         </dl>
+                        <button type="button" className="btn cal-pop-btn" onClick={() => setEditKey(keyOf(popEntry))}>
+                          {t('cal.edit')}
+                        </button>
                         <Link className="btn pri cal-pop-btn" to={detailTo(popEntry)} state={fromState}>
                           {t('cal.viewDetail')}
                         </Link>
@@ -488,7 +534,8 @@ export default function Calendar() {
                 ) : agenda.length ? (
                   <div className="cal-list">
                     {agenda.map((a) => (
-                      <Link key={keyOf(a.entry) + a.meta} className="cal-row" to={detailTo(a.entry)} state={fromState}>
+                      <div key={keyOf(a.entry) + a.meta} className="cal-rowwrap">
+                      <Link className="cal-row" to={detailTo(a.entry)} state={fromState}>
                         <span className="cal-stripe" style={{ background: colorOf(a.entry) }} />
                         <span className="cal-row-main">
                           <span className="cal-row-title">{a.entry.title}</span>
@@ -496,6 +543,8 @@ export default function Calendar() {
                         </span>
                         <span className="mono cal-row-time">{a.time}</span>
                       </Link>
+                      {editBtn(a.entry)}
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -511,7 +560,8 @@ export default function Calendar() {
                     {upcoming.map((e) => {
                       const d = parseDay(e.start);
                       return (
-                        <Link key={keyOf(e)} className="cal-row up" to={detailTo(e)} state={fromState}>
+                        <div key={keyOf(e)} className="cal-rowwrap">
+                        <Link className="cal-row up" to={detailTo(e)} state={fromState}>
                           <span className="cal-stripe" style={{ background: colorOf(e) }} />
                           <span className="cal-date">
                             <b>{d.getDate()}</b>
@@ -523,13 +573,17 @@ export default function Calendar() {
                             <span className="cal-row-title">{e.title}</span>
                             <span className={`mono cal-row-meta ${e.kind}`}>
                               {e.kind === 'season'
-                                ? t('cal.seasonStart', { s: approxText(e.approx, lang).toUpperCase() })
-                                : e.premiereExact
+                                ? t(/^\d{4}-\d{2}$/.test(e.approx) ? 'cal.monthStart' : 'cal.seasonStart', { s: approxText(e.approx, lang).toUpperCase() })
+                                : e.manual?.start
+                                  ? t('cal.manual')
+                                  : e.premiereExact
                                   ? t('cal.exact')
                                   : t('cal.estimated')}
                             </span>
                           </span>
                         </Link>
+                        {editBtn(e)}
+                        </div>
                       );
                     })}
                   </div>
@@ -537,6 +591,27 @@ export default function Calendar() {
                   !cal.isPending && <p className="muted">{t('cal.noUpcoming')}</p>
                 )}
               </section>
+
+              {noDate.length > 0 && (
+                <details className="cal-card cal-nodate">
+                  <summary className="lbl mono">
+                    // {t('cal.noDate')} ({noDate.length})
+                  </summary>
+                  <div className="cal-list">
+                    {noDate.map((e) => (
+                      <div key={keyOf(e)} className="cal-rowwrap">
+                        <Link className="cal-row" to={detailTo(e)} state={fromState}>
+                          <span className="cal-stripe" style={{ background: colorOf(e) }} />
+                          <span className="cal-row-main">
+                            <span className="cal-row-title">{e.title}</span>
+                          </span>
+                        </Link>
+                        {editBtn(e)}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
             </aside>
             {cal.isError && (
               <div className="banner err">
@@ -546,6 +621,9 @@ export default function Calendar() {
           </div>
         )}
       </main>
+      {editRaw && editKey && (
+        <CalEditor key={editKey} entry={editRaw} value={manual[editKey]} onSave={saveManual} onClose={() => setEditKey(null)} />
+      )}
     </>
   );
 }
