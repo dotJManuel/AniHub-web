@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useQuery } from '@tanstack/react-query';
 import { MainHeader } from '../components/Header';
 import CalEditor from '../components/CalEditor';
-import { IconArrowLeft, IconClose } from '../components/Icons';
+import { IconArrowLeft, IconClose, IconEdit } from '../components/Icons';
 import { siteName } from '../components/Tile';
 import { useAuthStatus, useLang, usePref, useSource, useT, type TFn } from '../hooks';
 import {
@@ -34,6 +34,7 @@ import type { CalEntry, CalKind, ManualCal } from '../types';
 
 const KINDS: CalKind[] = ['air', 'plan', 'season'];
 const WEEK_S = 7 * 86_400;
+const SIDE_ROWS = 5; // filas visibles en pantallas estrechas antes de "Ver los N" (igual que en styles.css)
 const keyOf = (e: CalEntry) => `${e.provider}:${e.id}`;
 const COLOR_CACHE = 'calColors';
 
@@ -232,7 +233,7 @@ export default function Calendar() {
   };
   const editBtn = (e: CalEntry) => (
     <button type="button" className="cal-edit" disabled={!dates.ready} onClick={() => setEditKey(keyOf(e))} aria-label={t('cal.editOf', { title: e.title })} title={t('cal.edit')}>
-      ✎
+      <IconEdit size={16} />
     </button>
   );
   const entries = useMemo(() => (cal.data || []).map((e) => applyManual(e, manual[e.id])).filter((e) => show.has(e.kind)), [cal.data, filterPref, manual]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -311,6 +312,16 @@ export default function Calendar() {
     () => entries.filter((e) => !e.manual?.eps.length && (e.undated || (e.kind === 'air' && !e.slotAt))).sort((a, b) => a.title.localeCompare(b.title)),
     [entries],
   );
+
+  // Una sola lista lateral con pestañas: así la columna no crece más que el calendario.
+  const [sideTab, setSideTab] = useState<'up' | 'no'>('up');
+  const [allRows, setAllRows] = useState(false);
+  const tab = noDate.length ? sideTab : 'up';
+  const side = tab === 'up' ? upcoming : noDate;
+  const pickTab = (k: 'up' | 'no') => {
+    setSideTab(k);
+    setAllRows(false);
+  };
 
   const monthTitle = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
   const dow = Array.from({ length: 7 }, (_, i) =>
@@ -517,6 +528,7 @@ export default function Calendar() {
             </section>
 
             <aside className="cal-side">
+              <div className="cal-side-in">
               {dates.failed && (
                 <div className="cal-card" role="status">
                   <p className="muted">{t('cal.syncFail')}</p>
@@ -525,7 +537,7 @@ export default function Calendar() {
                   </button>
                 </div>
               )}
-              <section className="cal-card" ref={agendaRef}>
+              <section className="cal-card cal-agenda" ref={agendaRef}>
                 <span className="lbl mono">// {t('cal.selDay')}</span>
                 <h2>{new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(selDate)}</h2>
                 {cal.isPending ? (
@@ -552,36 +564,50 @@ export default function Calendar() {
                 <p className="muted small">{t('cal.localTime')}</p>
               </section>
 
-              <section className="cal-card">
-                <span className="lbl mono">// {t('cal.upcoming')}</span>
-                {upcoming.length ? (
-                  <div className="cal-list">
-                    {upcoming.map((e) => {
-                      const d = parseDay(e.start);
+              <section className="cal-card cal-lists" aria-label={t(tab === 'no' ? 'cal.noDate' : 'cal.upcoming')}>
+                {noDate.length > 0 ? (
+                  <div className="segmented sans flat" role="group">
+                    {(['up', 'no'] as const).map((k) => (
+                      <button key={k} type="button" className={`seg${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => pickTab(k)}>
+                        {t(k === 'up' ? 'cal.tabUp' : 'cal.tabNo')} <span className="mono">{k === 'up' ? upcoming.length : noDate.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="lbl mono">// {t('cal.upcoming')}</span>
+                )}
+                {side.length ? (
+                  <div key={tab} className={`cal-list${allRows ? ' all' : ''}`}>
+                    {side.map((e) => {
+                      const d = tab === 'up' ? parseDay(e.start) : null;
                       return (
                         <div key={keyOf(e)} className="cal-rowwrap">
-                        <Link className="cal-row up" to={detailTo(e)} state={fromState}>
-                          <span className="cal-stripe" style={{ background: colorOf(e) }} />
-                          <span className="cal-date">
-                            <b>{d.getDate()}</b>
-                            <span className="mono">
-                              {shortMon(d)} {String(d.getFullYear()).slice(2)}
+                          <Link className="cal-row up" to={detailTo(e)} state={fromState}>
+                            <span className="cal-stripe" style={{ background: colorOf(e) }} />
+                            {d && (
+                              <span className="cal-date">
+                                <b>{d.getDate()}</b>
+                                <span className="mono">
+                                  {shortMon(d)} {String(d.getFullYear()).slice(2)}
+                                </span>
+                              </span>
+                            )}
+                            <span className="cal-row-main">
+                              <span className="cal-row-title">{e.title}</span>
+                              {d && (
+                                <span className={`mono cal-row-meta ${e.kind}`}>
+                                  {e.kind === 'season'
+                                    ? t(/^\d{4}-\d{2}$/.test(e.approx) ? 'cal.monthStart' : 'cal.seasonStart', { s: approxText(e.approx, lang).toUpperCase() })
+                                    : e.manual?.start
+                                      ? t('cal.manual')
+                                      : e.premiereExact
+                                        ? t('cal.exact')
+                                        : t('cal.estimated')}
+                                </span>
+                              )}
                             </span>
-                          </span>
-                          <span className="cal-row-main">
-                            <span className="cal-row-title">{e.title}</span>
-                            <span className={`mono cal-row-meta ${e.kind}`}>
-                              {e.kind === 'season'
-                                ? t(/^\d{4}-\d{2}$/.test(e.approx) ? 'cal.monthStart' : 'cal.seasonStart', { s: approxText(e.approx, lang).toUpperCase() })
-                                : e.manual?.start
-                                  ? t('cal.manual')
-                                  : e.premiereExact
-                                  ? t('cal.exact')
-                                  : t('cal.estimated')}
-                            </span>
-                          </span>
-                        </Link>
-                        {editBtn(e)}
+                          </Link>
+                          {editBtn(e)}
                         </div>
                       );
                     })}
@@ -589,28 +615,13 @@ export default function Calendar() {
                 ) : (
                   !cal.isPending && <p className="muted">{t('cal.noUpcoming')}</p>
                 )}
+                {side.length > SIDE_ROWS && (
+                  <button type="button" className="btn cal-all" onClick={() => setAllRows(!allRows)}>
+                    {allRows ? t('cal.showLess') : t('cal.showAll', { n: side.length })}
+                  </button>
+                )}
               </section>
-
-              {noDate.length > 0 && (
-                <details className="cal-card cal-nodate">
-                  <summary className="lbl mono">
-                    // {t('cal.noDate')} ({noDate.length})
-                  </summary>
-                  <div className="cal-list">
-                    {noDate.map((e) => (
-                      <div key={keyOf(e)} className="cal-rowwrap">
-                        <Link className="cal-row" to={detailTo(e)} state={fromState}>
-                          <span className="cal-stripe" style={{ background: colorOf(e) }} />
-                          <span className="cal-row-main">
-                            <span className="cal-row-title">{e.title}</span>
-                          </span>
-                        </Link>
-                        {editBtn(e)}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
+              </div>
             </aside>
             {cal.isError && (
               <div className="banner err">
