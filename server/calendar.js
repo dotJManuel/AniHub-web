@@ -9,6 +9,9 @@ import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { json, sameOrigin } from './mal.js';
 
+// La extensión AniHub (ID fijo por la `key` de su manifest) usa la misma API que la web.
+const EXTENSION = 'chrome-extension://ndknemiipkmnopdklkgojkdbgnpjpgdj';
+
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_BODY = 200_000;
@@ -100,7 +103,7 @@ async function userOf(service, auth) {
 
 export async function handleManual(request, env) {
   if (request.method !== 'GET' && request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
-  if (!sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
+  if (request.headers.get('Origin') !== EXTENSION && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
   if (!env.DATABASE_URL) return json({ error: 'database_not_configured' }, 503);
   const auth = request.headers.get('Authorization') || '';
   if (!/^Bearer \S+$/.test(auth)) return json({ error: 'unauthorized' }, 401);
