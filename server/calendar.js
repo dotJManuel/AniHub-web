@@ -1,10 +1,11 @@
 // Fechas manuales del calendario, guardadas en Postgres (DATABASE_URL).
 //
-//   GET /api/calendar/manual?service=anilist|mal            -> { items: { "<id>": ManualCal } }
-//   PUT /api/calendar/manual  { service, id, data | null }  -> guarda, o borra si data es null
+//   GET /api/calendar/manual?service=anilist|mal&user=<id>        -> { items: { "<id>": ManualCal } }
+//   PUT /api/calendar/manual  { service, user, id, data | null }  -> guarda, o borra si data es null
 //
 // La app no tiene usuarios propios: la identidad se comprueba con el token del sitio (Authorization), que
-// se usa para preguntar "quién soy" a AniList o MAL y nunca se guarda. El id de usuario jamás viene del cliente.
+// se usa para preguntar "quién soy" a AniList o MAL y nunca se guarda. `user` es solo la cuenta que el cliente
+// cree tener: si no es la dueña del token (cambió de cuenta) se responde 409 y no se lee ni se escribe nada.
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { json, sameOrigin } from './mal.js';
@@ -108,7 +109,9 @@ export async function handleManual(request, env) {
   const auth = request.headers.get('Authorization') || '';
   if (!/^Bearer \S+$/.test(auth)) return json({ error: 'unauthorized' }, 401);
 
-  let service = new URL(request.url).searchParams.get('service');
+  const query = new URL(request.url).searchParams;
+  let service = query.get('service');
+  let expected = query.get('user');
   let id = 0;
   let data = null;
   if (request.method === 'PUT') {
@@ -121,6 +124,7 @@ export async function handleManual(request, env) {
       return json({ error: 'invalid_json' }, 400);
     }
     service = body?.service;
+    expected = body?.user;
     id = body?.id;
     if (!Number.isInteger(id) || id < 1 || id > 2147483647) return json({ error: 'invalid_id' }, 400);
     data = body.data === null ? null : cleanManual(body.data);
@@ -135,6 +139,7 @@ export async function handleManual(request, env) {
     return json({ error: 'site_unavailable' }, 502);
   }
   if (!user) return json({ error: 'unauthorized' }, 401);
+  if (expected != null && Number(expected) !== user) return json({ error: 'user_mismatch' }, 409);
 
   const url = env.DATABASE_URL;
   try {

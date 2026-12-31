@@ -30,8 +30,7 @@ function AccountRow({ id, tag, name, onConnect }: { id: ServiceId; tag: string; 
 
   const disconnect = () => {
     auth.logout(id);
-    queryClient.removeQueries({ queryKey: ['list', id] });
-    queryClient.removeQueries({ queryKey: ['user', id] });
+    queryClient.clear(); // nada de la cuenta anterior queda en memoria
   };
 
   const parts = [t('set.connected')];

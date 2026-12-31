@@ -14,6 +14,11 @@ const queryClient = new QueryClient({
 
 registerSW({ immediate: true });
 
+// Si en otra pestaña se desconecta o cambia una cuenta, aquí no debe quedar nada de la anterior.
+window.addEventListener('storage', (e) => {
+  if ((e.key === 'anilistUser' || e.key === 'malUser') && e.newValue === null) void queryClient.resetQueries();
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

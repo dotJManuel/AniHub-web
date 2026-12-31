@@ -82,6 +82,7 @@ export async function completeLogin(): Promise<'anilist' | 'mal'> {
     const token = params.get('access_token');
     if (!token) throw new Error(tr('err.noAniListToken'));
     storage.setAnilistToken(token);
+    storage.setAnilistUser(null); // puede ser otra cuenta ("Reconectar"): se vuelve a preguntar quién es
     return 'anilist';
   }
 
@@ -100,6 +101,7 @@ export async function completeLogin(): Promise<'anilist' | 'mal'> {
     client_id: getClientIds().mal,
   });
   saveMal(json);
+  storage.setMalUser(null);
   return 'mal';
 }
 
