@@ -29,6 +29,7 @@ import {
 } from '../lib/calendar';
 import { fmtDateTime, fmtPartialDate, weekdayTime } from '../lib/format';
 import * as service from '../lib/service';
+import { useManualDates } from '../lib/useManualDates';
 import type { CalEntry, CalKind, ManualCal } from '../types';
 
 const KINDS: CalKind[] = ['air', 'plan', 'season'];
@@ -220,31 +221,21 @@ export default function Calendar() {
     refetchOnReconnect: true,
   });
   const colorOf = useColors(cal.data);
-  // Fechas puestas a mano (en este dispositivo), por "sitio:id".
-  const [manualPref, setManualPref] = usePref('calManual', '{}');
-  const manual = useMemo<Record<string, ManualCal>>(() => {
-    try {
-      return JSON.parse(manualPref) || {};
-    } catch {
-      return {};
-    }
-  }, [manualPref]);
+  // Fechas puestas a mano, guardadas en la base de datos por cuenta.
+  const dates = useManualDates(source, connected);
+  const manual = dates.manual;
   const [editKey, setEditKey] = useState<string | null>(null);
   const editRaw = editKey ? cal.data?.find((e) => keyOf(e) === editKey) : undefined;
   const saveManual = (m: ManualCal | null) => {
-    if (!editKey) return;
-    const next = { ...manual };
-    if (m) next[editKey] = m;
-    else delete next[editKey];
-    setManualPref(JSON.stringify(next));
+    if (editRaw) dates.save(editRaw.id, m);
     setEditKey(null);
   };
   const editBtn = (e: CalEntry) => (
-    <button type="button" className="cal-edit" onClick={() => setEditKey(keyOf(e))} aria-label={t('cal.editOf', { title: e.title })} title={t('cal.edit')}>
+    <button type="button" className="cal-edit" disabled={!dates.ready} onClick={() => setEditKey(keyOf(e))} aria-label={t('cal.editOf', { title: e.title })} title={t('cal.edit')}>
       ✎
     </button>
   );
-  const entries = useMemo(() => (cal.data || []).map((e) => applyManual(e, manual[keyOf(e)])).filter((e) => show.has(e.kind)), [cal.data, filterPref, manual]); // eslint-disable-line react-hooks/exhaustive-deps
+  const entries = useMemo(() => (cal.data || []).map((e) => applyManual(e, manual[e.id])).filter((e) => show.has(e.kind)), [cal.data, filterPref, manual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const weeks = useMemo(
     () =>
@@ -512,7 +503,7 @@ export default function Calendar() {
                             </div>
                           ))}
                         </dl>
-                        <button type="button" className="btn cal-pop-btn" onClick={() => setEditKey(keyOf(popEntry))}>
+                        <button type="button" className="btn cal-pop-btn" disabled={!dates.ready} onClick={() => setEditKey(keyOf(popEntry))}>
                           {t('cal.edit')}
                         </button>
                         <Link className="btn pri cal-pop-btn" to={detailTo(popEntry)} state={fromState}>
@@ -526,6 +517,14 @@ export default function Calendar() {
             </section>
 
             <aside className="cal-side">
+              {dates.failed && (
+                <div className="cal-card" role="status">
+                  <p className="muted">{t('cal.syncFail')}</p>
+                  <button type="button" className="btn sm" onClick={dates.retry}>
+                    {t('cal.syncRetry')}
+                  </button>
+                </div>
+              )}
               <section className="cal-card" ref={agendaRef}>
                 <span className="lbl mono">// {t('cal.selDay')}</span>
                 <h2>{new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(selDate)}</h2>
@@ -622,7 +621,7 @@ export default function Calendar() {
         )}
       </main>
       {editRaw && editKey && (
-        <CalEditor key={editKey} entry={editRaw} value={manual[editKey]} onSave={saveManual} onClose={() => setEditKey(null)} />
+        <CalEditor key={editKey} entry={editRaw} value={manual[editRaw.id]} onSave={saveManual} onClose={() => setEditKey(null)} />
       )}
     </>
   );

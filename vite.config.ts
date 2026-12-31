@@ -2,8 +2,8 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// En desarrollo sirve /api/mal/* con la misma lógica que las funciones de Vercel
-// (sin necesitar `vercel dev`). Lee MAL_CLIENT_SECRET de .env.local.
+// En desarrollo sirve /api/mal/* y /api/calendar/* con la misma lógica que las funciones de Vercel
+// (sin necesitar `vercel dev`). Lee MAL_CLIENT_SECRET y DATABASE_URL de .env.local.
 function malApiDev(): Plugin {
   return {
     name: 'anihub-mal-api-dev',
@@ -14,9 +14,11 @@ function malApiDev(): Plugin {
         const path = (req.url || '').split('?')[0];
         const isToken = path === '/api/mal/token';
         const isProxy = path === '/api/mal/proxy';
-        if (!isToken && !isProxy) return next();
+        const isCalendar = path === '/api/calendar/manual';
+        if (!isToken && !isProxy && !isCalendar) return next();
 
         const { handleToken, handleApi } = await import('./server/mal.js');
+        const { handleManual } = await import('./server/calendar.js');
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);
         const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
@@ -27,7 +29,7 @@ function malApiDev(): Plugin {
           headers,
           body: hasBody ? Buffer.concat(chunks) : undefined,
         });
-        const response = isToken ? await handleToken(request, env) : await handleApi(request);
+        const response = isCalendar ? await handleManual(request, env) : isToken ? await handleToken(request, env) : await handleApi(request);
         res.statusCode = response.status;
         response.headers.forEach((v, k) => res.setHeader(k, v));
         res.end(Buffer.from(await response.arrayBuffer()));

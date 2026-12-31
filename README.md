@@ -10,7 +10,9 @@ Versión web instalable (PWA) de la extensión **AniDual**: lista de MyAnimeList
 anihub/
 ├─ src/               app (lib/, providers/, pages/, components/)
 ├─ api/mal/           funciones de Vercel: token.js y proxy.js
-├─ server/mal.js      lógica del proxy (compartida con el dev server de Vite)
+├─ api/calendar/      función de Vercel: manual.js (fechas manuales del calendario)
+├─ server/            lógica de las funciones (compartida con el dev server de Vite)
+├─ db/schema.sql      tabla de fechas manuales (Postgres)
 ├─ public/            icon.svg + íconos PWA generados
 ├─ vercel.json        fallback SPA (excluye /api)
 └─ worker/            (opcional/legacy) mismo proxy como Cloudflare Worker
@@ -26,6 +28,10 @@ MAL no envía cabeceras CORS: el navegador no puede llamar a su API ni a su endp
 
 AniList y Jikan sí permiten CORS y se llaman directo desde el navegador.
 
+## Fechas manuales del calendario
+
+Se guardan en Postgres (`DATABASE_URL`), una fila por cuenta y anime; la tabla se crea sola en el primer uso. `/api/calendar/manual` recibe el token de AniList o MAL solo para comprobar de quién es (no lo guarda). El navegador conserva una copia local: sin conexión se puede editar y los cambios se suben después.
+
 ## Desarrollo local
 
 1. Registra una app en AniList y otra en MAL con Redirect URL `http://localhost:5173/callback` (MAL: tipo *web*).
@@ -34,6 +40,7 @@ AniList y Jikan sí permiten CORS y se llaman directo desde el navegador.
    VITE_ANILIST_CLIENT_ID=...
    VITE_MAL_CLIENT_ID=...
    MAL_CLIENT_SECRET=...        # sin prefijo VITE_: nunca llega al navegador
+   DATABASE_URL=...             # Postgres con pool, p. ej. Neon
    ```
 3. `npm install` y `npm run dev` → <http://localhost:5173>. El dev server sirve `/api/mal/*` con la misma lógica que Vercel.
 4. En **Ajustes** conecta AniList y MyAnimeList.
@@ -42,7 +49,7 @@ AniList y Jikan sí permiten CORS y se llaman directo desde el navegador.
 
 1. Repo en GitHub (solo esta carpeta). `.gitignore` ya excluye `.env*`, `.dev.vars`, `node_modules` y `dist`.
 2. En Vercel: *Add New → Project → Import* el repo. Framework: **Vite** (autodetectado), build `npm run build`, salida `dist`.
-3. Variables de entorno (Production): `VITE_ANILIST_CLIENT_ID`, `VITE_MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`. Deja `VITE_PROXY_URL` sin definir.
+3. Variables de entorno (Production): `VITE_ANILIST_CLIENT_ID`, `VITE_MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `DATABASE_URL` (Vercel la añade sola al conectar Neon en *Storage*). Deja `VITE_PROXY_URL` sin definir.
 4. Deploy. Registra `https://<proyecto>.vercel.app/callback` como Redirect URL en las apps de AniList y MAL de producción.
 5. Cada `git push` a `main` redespliega. Si cambias una variable, haz *Redeploy* (las `VITE_*` se fijan en el build).
 

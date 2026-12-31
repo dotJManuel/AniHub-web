@@ -199,7 +199,7 @@ export interface CalEntry {
   manual?: { start: boolean; end: boolean; eps: ManualHit[] }; // ajustes del usuario ya aplicados
 }
 
-// Fechas puestas a mano por el usuario (hora local). Se guardan en este dispositivo, no en el sitio.
+// Fechas puestas a mano por el usuario (hora local). Se guardan en la base de datos de la app, no en el sitio.
 export interface ManualEp {
   date: string; // AAAA-MM-DD
   time: string; // HH:MM o '' (usa la hora habitual si se conoce)

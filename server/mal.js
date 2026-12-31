@@ -17,7 +17,7 @@ const MAL_API_BASE = 'https://api.myanimelist.net/v2';
 const GRANTS = new Set(['authorization_code', 'refresh_token']);
 const PATH_PARAM = '_p';
 
-function json(body, status = 200) {
+export function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -25,7 +25,7 @@ function json(body, status = 200) {
 }
 
 // La web y el proxy comparten dominio: si llega un Origin distinto, se rechaza.
-function sameOrigin(request) {
+export function sameOrigin(request) {
   const origin = request.headers.get('Origin');
   if (!origin) return true;
   try {
