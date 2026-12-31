@@ -126,10 +126,19 @@ export interface EpisodeHit {
 // Episodio de una entrada en emisión que sale ese día (según su horario semanal), o null.
 export function episodeOn(e: CalEntry, day: Date): EpisodeHit | null {
   if (e.kind !== 'air' || !e.slotAt) return null;
+  // Se busca la semana k cuyo instante de emisión cae en ese día LOCAL. Comparar solo el día de la semana
+  // del primer horario fallaba al cruzar un cambio de horario (la hora local se mueve y puede cambiar de día).
   const slot = new Date(e.slotAt * 1000);
-  if (slot.getDay() !== day.getDay()) return null;
-  const k = diffDays(day, new Date(slot.getFullYear(), slot.getMonth(), slot.getDate())) / 7;
+  const est = Math.round(diffDays(day, new Date(slot.getFullYear(), slot.getMonth(), slot.getDate())) / 7);
   const key = dayKey(day);
+  let k: number | null = null;
+  for (const c of [est, est - 1, est + 1]) {
+    if (dayKey(new Date((e.slotAt + c * WEEK_S) * 1000)) === key) {
+      k = c;
+      break;
+    }
+  }
+  if (k === null) return null;
   if (key < e.start || key > lastDay(e)) return null;
   let ep: number | null = null;
   let approx = false;
