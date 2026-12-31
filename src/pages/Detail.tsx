@@ -273,13 +273,6 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
 
       <section className="dbody">
         <div className="dmain">
-          {syn.text && (
-            <div className="dsec">
-              <span className="lbl">// {t('detail.synopsis')}</span>
-              <p className="synopsis">{syn.text}</p>
-              {syn.source && <span className="src-line">{t('detail.sourceLine', { x: syn.source })}</span>}
-            </div>
-          )}
           {d.genres.length > 0 && (
             <div className="dsec">
               <span className="lbl">// {t('detail.genres')}</span>
@@ -301,6 +294,13 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
                   </div>
                 ))}
               </dl>
+            </div>
+          )}
+          {syn.text && (
+            <div className="dsec">
+              <span className="lbl">// {t('detail.synopsis')}</span>
+              <p className="synopsis">{syn.text}</p>
+              {syn.source && <span className="src-line">{t('detail.sourceLine', { x: syn.source })}</span>}
             </div>
           )}
           {d.characters.length > 0 && (
