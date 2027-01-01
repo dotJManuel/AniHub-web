@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import BreakEditor from '../components/BreakEditor';
 import { SubHeader } from '../components/Header';
-import { IconArrowUpRight, IconClose, IconPlay } from '../components/Icons';
+import { IconArrowUpRight, IconClose, IconEdit, IconPause, IconPlay } from '../components/Icons';
 import StatPanel, { type StatCell } from '../components/StatPanel';
 import { siteName } from '../components/Tile';
-import { useLang, useMediaStatus, useT, useToast, type TFn } from '../hooks';
+import { useAuthStatus, useLang, useMediaStatus, useT, useToast, type TFn } from '../hooks';
+import { breakDraft, onBreak, resumed, setBreaks, withBreak } from '../lib/breaks';
+import { applyManual } from '../lib/calendar';
+import { useManualDates } from '../lib/useManualDates';
 import { cleanSynopsis, fmtDateTime, fmtNum, fmtPartialDate, initials, longCountdown, slugify, weekdayTime } from '../lib/format';
 import * as service from '../lib/service';
-import type { Detail as DetailT, EntryInput, Link as LinkT, MediaType, ServiceId, ServiceList, Status } from '../types';
+import type { AirBreak, CalEntry, Detail as DetailT, EntryInput, Link as LinkT, MediaType, ServiceId, ServiceList, Status } from '../types';
 
 const statusOptions = (t: TFn, type: MediaType): [Status, string][] => [
   ['WATCHING', type === 'anime' ? t('st.watching') : t('st.reading')],
@@ -94,6 +98,21 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [zoom]);
+
+  // --- Pausa de la emisión: se guarda en la cuenta de este sitio ---
+  const connected = useAuthStatus()[d.provider];
+  const airing = isAnime && d.release === 'releasing';
+  const dates = useManualDates(d.provider, connected && airing);
+  const breaks = dates.manual[d.id]?.breaks;
+  const rest = airing ? onBreak(d.next, breaks) : null;
+  const [pausing, setPausing] = useState(false);
+  const saveBreaks = (list: AirBreak[], msg: 'brk.paused' | 'brk.resumed') => {
+    dates.save(d.id, setBreaks(dates.manual[d.id], list));
+    setPausing(false);
+    toast(t(msg, { title: d.title }));
+  };
+  // Si el calendario ya está cargado, de ahí sale desde cuándo está parado.
+  const calEntry = queryClient.getQueryData<CalEntry[]>(['calendar', d.provider])?.find((e) => e.id === d.id);
 
   // --- Panel "Mi lista" ---
   const initial = useMemo<EntryInput>(
@@ -214,7 +233,11 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
     if (d.startDate) info.push([t('info.started'), fmtPartialDate(d.startDate, lang)]);
     if (d.endDate) info.push([t('info.ended'), fmtPartialDate(d.endDate, lang)]);
   }
-  if (isAnime && d.broadcastAt) info.push([t('info.broadcast'), t('info.broadcastVal', weekdayTime(d.broadcastAt, lang))]);
+  if (rest) {
+    info.push([t('brk.date'), rest.to ? fmtPartialDate(rest.to, lang) : t('brk.tba')]);
+    if (rest.ep) info.push([t('cal.nextEp'), `EP ${rest.ep}`]);
+  }
+  if (isAnime && d.broadcastAt && !rest) info.push([t('info.broadcast'), t('info.broadcastVal', weekdayTime(d.broadcastAt, lang))]);
   if (isAnime && d.duration) info.push([t('info.duration'), t('info.durationVal', { n: d.duration })]);
   if (d.source) info.push([t('info.source'), d.source.charAt(0).toUpperCase() + d.source.slice(1)]);
   if (d.rating) info.push([t('info.rating'), d.rating]);
@@ -233,6 +256,18 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
         </div>
       )}
 
+      {pausing && (
+        <BreakEditor
+          title={d.title}
+          site={siteName(d.provider)}
+          episodes={d.episodes}
+          value={breakDraft(rest, calEntry && applyManual(calEntry, dates.manual[d.id]).breaks)}
+          saved={!!rest?.mine}
+          onSave={(b) => saveBreaks(withBreak(breaks, rest?.mine, b), b ? 'brk.paused' : 'brk.resumed')}
+          onClose={() => setPausing(false)}
+        />
+      )}
+
       <section className="hero">
         {d.image ? (
           <button className="hero-cover zoomable" onClick={() => setZoom(true)} title={t('detail.viewFull')} aria-label={t('detail.viewFull')}>
@@ -247,7 +282,14 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
         <div className="hero-info">
           <div className="hero-head">
             <div className="row-wrap">
-              <span className={`pill${d.release === 'releasing' ? ' live' : ''}`}>● {mediaStatus(d.status)}</span>
+              {rest ? (
+                <span className="pill rest">
+                  <IconPause size={11} />
+                  {t('brk.status')}
+                </span>
+              ) : (
+                <span className={`pill${d.release === 'releasing' ? ' live' : ''}`}>● {mediaStatus(d.status)}</span>
+              )}
               {d.format && <span className="pill">{d.format}</span>}
               {d.season && <span className="pill">{d.season}</span>}
               {studio && <span className="pill">{studio}</span>}
@@ -261,6 +303,20 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
               <IconArrowUpRight size={15} />
               {t('detail.openOn', { site: siteName(d.provider) })}
             </a>
+            {airing && connected && (
+              <>
+                {rest?.mine && (
+                  <button type="button" className="btn" disabled={!dates.ready} onClick={() => saveBreaks(resumed(breaks, rest.mine!), 'brk.resumed')}>
+                    <IconPlay />
+                    {t('brk.resume')}
+                  </button>
+                )}
+                <button type="button" className="btn" disabled={!dates.ready} onClick={() => setPausing(true)}>
+                  {rest ? <IconEdit size={15} /> : <IconPause size={15} />}
+                  {t(rest ? 'brk.edit' : 'brk.title')}
+                </button>
+              </>
+            )}
             {d.streaming.map((l) => (
               <a key={l.url} className="btn" href={l.url} target="_blank" rel="noopener noreferrer">
                 <IconPlay />
@@ -387,7 +443,7 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
               />
               <button className="mini plus" onClick={() => patch({ progress: clampProgress(entry.progress + 1) })} aria-label={t('card.plus')}>+</button>
             </div>
-            {d.next && isAnime && (
+            {d.next && isAnime && !rest && (
               <span className="hint">{t('mylist.next', { ep: d.next.episode, time: longCountdown(d.next) })}</span>
             )}
           </div>

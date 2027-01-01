@@ -5,7 +5,9 @@ import { MainHeader } from '../components/Header';
 import { IconFilter, IconSearch } from '../components/Icons';
 import StatPanel from '../components/StatPanel';
 import Tile, { siteName } from '../components/Tile';
-import { useAuthStatus, usePref, useScale, useSource, useT, useToast, type TFn } from '../hooks';
+import { useAuthStatus, useLang, usePref, useScale, useSource, useT, useToast, type TFn } from '../hooks';
+import { onBreak } from '../lib/breaks';
+import { useManualDates } from '../lib/useManualDates';
 import { behindOf, fmtNum, nextTime, normalize, pad2 } from '../lib/format';
 import * as service from '../lib/service';
 import { LIST_STATUSES } from '../types';
@@ -45,6 +47,7 @@ const STATUS_SLUG: Record<ListStatus, string> = {
 
 export default function Home() {
   const t = useT();
+  const { lang } = useLang();
   const status = useAuthStatus();
   const [source, setSource] = useSource();
   const [typePref, setType] = usePref('activeType', 'anime');
@@ -131,11 +134,21 @@ export default function Home() {
     );
   }, [items, query, filter, watching]);
 
+  // Pausas de la emisión: las del usuario en este sitio y, en AniList, las que dicen sus fechas.
+  const { manual } = useManualDates(source, connected && type === 'anime');
+  const restOf = (i: ListItem) => (type === 'anime' && i.release === 'releasing' ? onBreak(i.next, manual[i.id]?.breaks) : null);
+  const restText = (i: ListItem) => {
+    const r = restOf(i);
+    if (!r) return undefined;
+    const d = r.to ? new Date(`${r.to}T00:00`) : null;
+    return d ? new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', ...(d.getTime() - Date.now() > 300 * 86_400_000 ? { year: 'numeric' } : {}) }).format(d) : '';
+  };
+
   const groups = useMemo(() => {
     // En "viendo" se agrupa por estado de emisión; en los demás estados es una sola lista (más reciente primero).
     const defs: [string, string, (i: ListItem) => boolean][] = watching
       ? type === 'anime'
-        ? [['releasing', 'AIRING', (i) => i.release === 'releasing'], ['finished', 'FINISHED AIRING', (i) => i.release === 'finished'], ['other', 'OTHER', (i) => i.release === 'other']]
+        ? [['releasing', 'AIRING', (i) => i.release === 'releasing' && !restOf(i)], ['rest', 'ON BREAK', (i) => !!restOf(i)], ['finished', 'FINISHED AIRING', (i) => i.release === 'finished'], ['other', 'OTHER', (i) => i.release === 'other']]
         : [['releasing', 'PUBLISHING', (i) => i.release === 'releasing'], ['finished', 'FINISHED', (i) => i.release === 'finished'], ['other', 'OTHER', (i) => i.release === 'other']]
       : [[listStatus, STATUS_HEAD(listStatus, type), () => true]];
     return defs
@@ -147,11 +160,13 @@ export default function Home() {
         const items =
           watching && type === 'anime' && key === 'releasing'
             ? [...ordered].sort((a, b) => behindOf(b) - behindOf(a) || (sort === 'airing' ? nextTime(a) - nextTime(b) : 0))
-            : ordered;
+            : key === 'rest' && !byScore
+              ? [...ordered].sort((a, b) => (restOf(a)?.to || '9999').localeCompare(restOf(b)?.to || '9999'))
+              : ordered;
         return { key, label, items };
       })
       .filter((g) => g.items.length);
-  }, [filtered, type, byScore, sort, watching, listStatus]);
+  }, [filtered, type, byScore, sort, watching, listStatus, manual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Total de animes: estadística oficial del sitio; cuenta títulos, igual que WATCHING/READING.
   const eps = useQuery({
@@ -355,6 +370,7 @@ export default function Home() {
                       key={item.id}
                       item={item}
                       type={type}
+                      rest={restText(item)}
                       scale={scale}
                       busy={busyId === item.id}
                       onStep={

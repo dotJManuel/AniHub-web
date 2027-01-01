@@ -17,6 +17,7 @@ const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_BODY = 200_000;
 const MAX_EPS = 2000;
+const MAX_BREAKS = 50;
 const MAX_ITEMS = 3000; // animes con ajustes por cuenta
 const TOKEN_TTL = 10 * 60_000;
 
@@ -66,6 +67,17 @@ function cleanPlan(p) {
   return { ...out, days: p.days };
 }
 
+// Pausas de la emisión (AirBreak en src/types.ts).
+function cleanBreaks(list) {
+  if (!Array.isArray(list) || list.length > MAX_BREAKS) return undefined;
+  const out = [];
+  for (const b of list) {
+    if (!b || !DAY.test(b.from) || (b.to != null && (!DAY.test(b.to) || b.to <= b.from)) || (b.ep != null && !int(b.ep, 1, 99_999))) return undefined;
+    out.push({ from: b.from, ...(b.to ? { to: b.to } : {}), ...(b.ep ? { ep: b.ep } : {}), ...(b.usual === true ? { usual: true } : {}) });
+  }
+  return out;
+}
+
 // Deja solo los campos conocidos y con formato válido; undefined si algo no lo es.
 export function cleanManual(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return undefined;
@@ -94,6 +106,11 @@ export function cleanManual(d) {
     const plan = cleanPlan(d.plan);
     if (!plan) return undefined;
     out.plan = plan;
+  }
+  if (d.breaks !== undefined) {
+    const breaks = cleanBreaks(d.breaks);
+    if (!breaks) return undefined;
+    if (breaks.length) out.breaks = breaks;
   }
   return Object.keys(out).length ? out : undefined;
 }

@@ -51,7 +51,7 @@ it('la corrección manual manda y sigue cada semana', () => {
     expect(airedOf(applyManual(e, m), at(2027, 2, 20))!.ep).toBe(5);
   }
   // Un solo episodio viejo movido no cambia lo que ya salió después.
-  expect(airedOf(applyManual(make(), { eps: { 2: { date: '2027-01-16', time: '', follow: false } } }), NOW)!.ep).toBe(5);
+  expect(airedOf(applyManual(make(), { eps: { 2: { date: '2027-01-16', time: '', follow: false } } }, NOW), NOW)!.ep).toBe(5);
 });
 
 it('lista: más atrasados primero, sin dato al final y fuera lo que va al día', () => {

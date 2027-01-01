@@ -2,6 +2,7 @@
 // Cada sitio usa solo sus datos: AniList dice el episodio que sigue; MyAnimeList no, así que se estima con la
 // fecha de estreno y el horario semanal (`approx`). Lo que el usuario corrige a mano manda en los dos.
 import { addDays, diffDays, hitsOn, parseDay } from './calendar';
+import { airedInSpans } from './breaks';
 import type { CalEntry } from '../types';
 
 export interface Aired {
@@ -41,6 +42,13 @@ export function airedOf(e: CalEntry, now: number): Aired | null {
   const byHand = manualAired(e, now);
   if (byHand) return byHand;
   const cap = (n: number) => Math.max(0, e.episodes ? Math.min(e.episodes, n) : n);
+  if (e.breaks) {
+    // Con pausas se cuenta por tramos. Lo que AniList da por emitido nunca baja.
+    const known = e.slotEp != null ? e.slotEp - 1 : e.airedEp;
+    const x = airedInSpans(e, now);
+    if (!x) return known != null ? { ep: cap(known), approx: false } : null;
+    return { ep: cap(Math.max(x.ep, known ?? 0)), approx: x.approx && (known ?? -1) < x.ep };
+  }
   // Si el próximo ya pasó (datos de hace rato), se suman las semanas transcurridas.
   if (e.slotEp != null && e.slotAt) return { ep: cap(e.slotEp - 1 + (e.slotAt <= now ? Math.floor((now - e.slotAt) / WEEK_S) + 1 : 0)), approx: false };
   if (e.airedEp != null) return { ep: cap(e.airedEp), approx: false };

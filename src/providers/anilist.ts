@@ -2,6 +2,7 @@
 import { ANILIST } from '../config';
 import { tr } from '../lib/i18n';
 import * as storage from '../lib/storage';
+import { isLongGap } from '../lib/breaks';
 import { toCalEntry } from '../lib/calendar';
 import type {
   CalEntry,
@@ -232,20 +233,28 @@ export async function getCalendar(): Promise<CalEntry[]> {
   return out;
 }
 
-// En emisión pero sin próximo episodio anunciado: el último emitido sale del historial. Si falla, queda sin dato.
+// Últimos episodios emitidos de lo que está en emisión: de ahí salen las pausas y, si no hay próximo anunciado,
+// el último emitido. Lo parado va en su propia página para que lo semanal no lo desplace. Si falla, queda sin dato.
 async function fillAired(entries: CalEntry[]) {
-  const missing = entries.filter((e) => e.kind === 'air' && e.slotEp == null);
-  if (!missing.length) return;
+  const air = entries.filter((e) => e.kind === 'air');
+  if (!air.length) return;
+  const rest = air.filter((e) => e.slotAt == null || isLongGap(Date.now() / 1000, e.slotAt));
   try {
     const data = await gql(
-      `query ($ids: [Int]) {
-        Page(perPage: 50) { airingSchedules(mediaId_in: $ids, notYetAired: false, sort: TIME_DESC) { mediaId episode } }
+      `query ($ids: [Int], $rest: [Int]) {
+        p1: Page(page: 1, perPage: 50) { airingSchedules(mediaId_in: $ids, notYetAired: false, sort: TIME_DESC) { mediaId episode airingAt } }
+        p2: Page(page: 2, perPage: 50) { airingSchedules(mediaId_in: $ids, notYetAired: false, sort: TIME_DESC) { mediaId episode airingAt } }
+        p3: Page(page: 3, perPage: 50) { airingSchedules(mediaId_in: $ids, notYetAired: false, sort: TIME_DESC) { mediaId episode airingAt } }
+        r: Page(perPage: 50) { airingSchedules(mediaId_in: $rest, notYetAired: false, sort: TIME_DESC) { mediaId episode airingAt } }
       }`,
-      { ids: missing.map((e) => e.id) },
+      { ids: air.map((e) => e.id), rest: (rest.length ? rest : air).map((e) => e.id) },
     );
-    for (const e of missing) {
-      const eps = (data.Page?.airingSchedules || []).filter((x: { mediaId: number }) => x.mediaId === e.id).map((x: { episode: number }) => x.episode);
-      if (eps.length) e.airedEp = Math.max(...eps);
+    const rows = ['p1', 'p2', 'p3', 'r'].flatMap((k) => data[k]?.airingSchedules || []) as { mediaId: number; episode: number; airingAt: number }[];
+    for (const e of air) {
+      const seen = new Map(rows.filter((x) => x.mediaId === e.id).map((x) => [x.episode, x.airingAt]));
+      if (!seen.size) continue;
+      e.aired = [...seen].map(([ep, at]) => ({ ep, at })).sort((a, b) => a.at - b.at);
+      if (e.slotEp == null) e.airedEp = Math.max(...seen.keys());
     }
   } catch {
     /* el calendario sirve igual sin este dato */

@@ -197,6 +197,9 @@ export interface CalEntry {
   ep?: number | null;
   epLabel?: string; // "EP 9", "EP ~5"
   epLast?: boolean;
+  epBack?: boolean; // este episodio es el de regreso de una pausa
+  aired?: { ep: number; at: number }[]; // últimos emitidos (historial de AniList), del más viejo al más nuevo
+  breaks?: CalBreak[]; // pausas de la emisión, en orden
   airedEp?: number; // último emitido según el historial de AniList, si no anuncia el próximo
   ended?: string; // 'pace': AAAA-MM-DD en que terminó, si se sabe
   noStart?: boolean; // en emisión sin fecha de estreno: `start` es solo el día de hoy
@@ -216,6 +219,23 @@ export interface ManualCal {
   end?: string;
   eps?: Record<string, ManualEp>; // clave: número de episodio
   plan?: PacePlan;
+  breaks?: AirBreak[];
+}
+// Pausa de la emisión puesta por el usuario.
+export interface AirBreak {
+  from: string; // AAAA-MM-DD: primer día sin episodios
+  to?: string; // día en que vuelve; sin él, no se sabe
+  ep?: number; // episodio con el que vuelve
+  usual?: boolean; // reanudado con el botón: sigue en su día de siempre a partir de `to`
+}
+// Pausa ya colocada: la del usuario o la que se deduce de las fechas de AniList (`auto`).
+export interface CalBreak {
+  from: string;
+  to: string | null;
+  ep: number | null;
+  at: number | null; // hora exacta del regreso, si se conoce
+  usual: boolean;
+  auto: boolean;
 }
 // Ritmo propio para ver un anime terminado: libre (sin días), cada cierto intervalo o por días de la semana.
 export interface PacePlan {

@@ -88,6 +88,16 @@ export const IconCheckAll = (p: P) => (
     <path d="M2 12l5 5L18 6M12 17l1 1 9-11" />
   </Svg>
 );
+export const IconChevron = (p: P) => (
+  <Svg {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
+export const IconPause = (p: P) => (
+  <Svg {...p} strokeWidth={2.6}>
+    <path d="M8 5v14M16 5v14" />
+  </Svg>
+);
 export const IconPlay = (p: P) => (
   <Svg size={15} {...p}>
     <path d="M7 4v16l13-8z" />

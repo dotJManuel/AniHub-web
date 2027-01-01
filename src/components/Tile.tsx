@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useT } from '../hooks';
 import { behindOf, displayScore, fmtNum, initials, shortCountdown } from '../lib/format';
 import type { ListItem, MediaType, ScaleSetting } from '../types';
-import { IconStar } from './Icons';
+import { IconStar, IconPause } from './Icons';
 
 export const siteName = (s: 'mal' | 'anilist') => (s === 'mal' ? 'MyAnimeList' : 'AniList');
 
@@ -20,10 +20,12 @@ interface Props {
   busy: boolean;
   // Solo en la lista "viendo": en otros estados no hay botones −/+1.
   onStep?: (delta: 1 | -1) => void;
+  // Emisión en pausa: día del regreso ya escrito, o '' si no se sabe.
+  rest?: string;
 }
 
 // Tarjeta de lista: portada 2:3 a sangre completa; título, progreso y −/+1 encima.
-export default function Tile({ item, type, scale, busy, onStep }: Props) {
+export default function Tile({ item, type, scale, busy, onStep, rest }: Props) {
   const t = useT();
   const [broken, setBroken] = useState(false);
   const h = hue(item.title);
@@ -54,10 +56,16 @@ export default function Tile({ item, type, scale, busy, onStep }: Props) {
             {displayScore(item.score, item.provider, scale)}
           </span>
         )}
-        {!item.next && item.nextAt && type === 'anime' && (
+        {rest != null && (
+          <span className="badge rest">
+            <IconPause size={11} />
+            {rest || t('brk.tab')}
+          </span>
+        )}
+        {rest == null && !item.next && item.nextAt && type === 'anime' && (
           <span className="badge next">~ {shortCountdown({ episode: 0, at: item.nextAt })}</span>
         )}
-        {item.next && type === 'anime' && (
+        {rest == null && item.next && type === 'anime' && (
           <span className="badge next">
             EP {item.next.episode} · {shortCountdown(item.next)}
           </span>

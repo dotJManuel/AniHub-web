@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useT } from '../hooks';
 import { applyManual, dayKey, nextHit } from '../lib/calendar';
-import { IconClose } from './Icons';
+import { IconClose, IconPause } from './Icons';
 import type { CalEntry, ManualCal, ManualEp } from '../types';
 
 type Row = ManualEp & { n: string; id: number };
@@ -11,11 +11,13 @@ export default function CalEditor({
   entry,
   value,
   onSave,
+  onPause,
   onClose,
 }: {
   entry: CalEntry;
   value: ManualCal | undefined;
-  onSave: (m: ManualCal | null) => void;
+  onSave: (m: ManualCal | null) => void; // solo fechas: ritmo y pausas se guardan aparte
+  onPause?: () => void; // en emisión: abre el editor de la pausa
   onClose: () => void;
 }) {
   const t = useT();
@@ -117,7 +119,13 @@ export default function CalEditor({
           </p>
         )}
         <div className="cal-ed-actions">
-          {value && (
+          {onPause && (
+            <button type="button" className="btn ghost brk-go" onClick={onPause}>
+              <IconPause size={14} />
+              {t('brk.title')}
+            </button>
+          )}
+          {value && (value.start || value.end || value.eps) && (
             <button type="button" className="btn ghost" onClick={() => onSave(null)}>
               {t('cal.edReset')}
             </button>

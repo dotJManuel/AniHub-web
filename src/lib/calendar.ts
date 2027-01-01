@@ -1,5 +1,6 @@
 // Lógica del calendario (sin React): colocar cada anime en días, repartir barras por semana y
 // calcular los episodios semanales. Fechas en días locales "AAAA-MM-DD".
+import { breakSpans, endOfAir, placeBreaks, spanOn } from './breaks';
 import type { CalEntry, CalKind, ManualCal, ManualHit, ServiceId, Status } from '../types';
 
 const DAY = 86_400_000;
@@ -14,7 +15,7 @@ export function parseDay(s: string): Date {
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 // Diferencia en días entre dos fechas locales (redondeo: absorbe el cambio de horario).
 export const diffDays = (a: Date, b: Date) => Math.round((a.getTime() - b.getTime()) / DAY);
-const unixDay = (unix: number) => dayKey(new Date(unix * 1000));
+export const unixDay = (unix: number) => dayKey(new Date(unix * 1000));
 
 // Mes en que empieza cada temporada de anime.
 const SEASON_MONTH: Record<string, number> = { WINTER: 1, SPRING: 4, SUMMER: 7, FALL: 10 };
@@ -124,7 +125,7 @@ const localTime = (unix: number) => {
 };
 
 // Fecha y hora locales a segundos Unix; sin hora se usa la habitual (`ref`) o, si no se conoce, mediodía.
-function resolveAt(date: string, time: string | undefined, ref: number | null): { at: number; noTime: boolean } {
+export function resolveAt(date: string, time: string | undefined, ref: number | null): { at: number; noTime: boolean } {
   const t = time && TIME.test(time) ? time : ref ? localTime(ref) : '';
   const [h, min] = (t || '12:00').split(':').map(Number);
   const d = parseDay(date);
@@ -133,7 +134,16 @@ function resolveAt(date: string, time: string | undefined, ref: number | null): 
 }
 
 // Aplica las fechas del usuario sobre los datos del sitio: lo manual siempre manda.
-export function applyManual(e: CalEntry, m: ManualCal | undefined): CalEntry {
+export function applyManual(e: CalEntry, m: ManualCal | undefined, now = Date.now() / 1000): CalEntry {
+  const out = applyDates(e, m);
+  if (e.kind !== 'air') return out;
+  const breaks = placeBreaks(out, m?.breaks || [], now);
+  if (!breaks.length) return out;
+  const next = { ...out, breaks };
+  return { ...next, ...endOfAir(next) };
+}
+
+function applyDates(e: CalEntry, m: ManualCal | undefined): CalEntry {
   if (!m) return e;
   const ref = e.slotAt ?? e.premiereAt;
   const eps: ManualHit[] = Object.entries(m.eps || {})
@@ -190,11 +200,23 @@ export interface EpisodeHit {
   last: boolean;
   manual?: boolean; // fecha puesta a mano
   noTime?: boolean; // sin hora conocida
+  back?: boolean; // vuelve tras una pausa
 }
 
 // Episodio de una entrada en emisión que sale ese día (según su horario semanal), o null.
 export function episodeOn(e: CalEntry, day: Date): EpisodeHit | null {
   if (e.kind !== 'air' || !e.slotAt) return null;
+  if (e.breaks) {
+    // Con pausas, cada tramo entre ellas lleva su propia cuenta.
+    const s = spanOn(breakSpans(e), dayKey(day));
+    if (!s || s.at == null) return null;
+    const k = Math.round(diffDays(day, parseDay(unixDay(s.at))) / 7);
+    const at = s.at + k * WEEK_S;
+    if (k < s.k0 || unixDay(at) !== dayKey(day) || dayKey(day) > lastDay(e)) return null;
+    const ep = s.ep == null ? null : s.ep + k;
+    if (ep != null && (ep < 1 || (e.episodes && ep > e.episodes))) return null;
+    return { entry: e, ep, approx: s.approx, at, last: !!e.episodes && ep === e.episodes, ...(s.back && k === s.k0 ? { back: true } : {}) };
+  }
   // Se busca la semana k cuyo instante de emisión cae en ese día LOCAL. Comparar solo el día de la semana
   // del primer horario fallaba al cruzar un cambio de horario (la hora local se mueve y puede cambiar de día).
   const slot = new Date(e.slotAt * 1000);
@@ -227,6 +249,10 @@ export function hitsOn(e: CalEntry, day: Date): EpisodeHit[] {
   if (!eps.length) return base ? [base] : [];
   const key = dayKey(day);
   const fixed = new Set(eps.map((x) => x.ep));
+  // Una pausa corta el "seguir cada semana": después manda la cuenta del tramo siguiente.
+  const spans = e.breaks && breakSpans(e);
+  const resting = !!spans && !spanOn(spans, key);
+  const same = (at: number) => !spans || spanOn(spans, unixDay(at)) === spanOn(spans, key);
   const isLast = (ep: number) => !!e.episodes && ep === e.episodes;
   const out: EpisodeHit[] = eps
     .filter((x) => unixDay(x.at) === key)
@@ -236,14 +262,15 @@ export function hitsOn(e: CalEntry, day: Date): EpisodeHit[] {
   follow.forEach((f, i) => {
     const est = Math.round(diffDays(day, parseDay(unixDay(f.at))) / 7);
     const k = [est, est - 1, est + 1].find((c) => c > 0 && unixDay(f.at + c * WEEK_S) === key);
-    if (!k) return;
+    if (!k || resting || !same(f.at)) return;
     const ep = f.ep + k;
     if (fixed.has(ep) || (follow[i + 1] && ep >= follow[i + 1].ep) || (e.episodes && ep > e.episodes)) return;
     if (e.manual!.end && e.end && key > e.end) return;
     out.push({ entry: e, ep, approx: false, at: f.at + k * WEEK_S, last: isLast(ep), noTime: f.noTime });
   });
   // Del horario del sitio queda lo que no se movió a mano.
-  if (base && !(base.ep != null ? fixed.has(base.ep) || (follow[0] && base.ep > follow[0].ep) : follow[0] && base.at >= follow[0].at)) out.push(base);
+  const f0 = follow.find((f) => same(f.at));
+  if (base && !(base.ep != null ? fixed.has(base.ep) || (f0 && base.ep > f0.ep) : f0 && base.at >= f0.at)) out.push(base);
   // El episodio 1 de lo que no se ha estrenado ya se muestra como estreno.
   return e.kind === 'air' ? out : out.filter((h) => h.ep !== 1);
 }
@@ -290,7 +317,11 @@ export function weekItems(entries: CalEntry[], ws: Date): CalEntry[] {
     const follow = !!e.manual?.eps.some((x) => x.follow);
     if (e.kind !== 'air' || !e.slotAt) {
       // Si el usuario ya fijó el ritmo semanal, los episodios sustituyen a la barra (queda solo el estreno).
-      if (e.start && !(follow && e.kind === 'air')) out.push(follow ? { ...e, end: null } : e);
+      if (e.start && !(follow && e.kind === 'air')) {
+        // Sin horario se dibuja una barra: con pausas, una por tramo.
+        if (e.breaks) for (const s of breakSpans(e)) out.push({ ...e, start: s.from, ...(s.until ? { end: dayKey(addDays(parseDay(s.until), -1)), endEstimated: false, open: false } : {}) });
+        else out.push(follow ? { ...e, end: null } : e);
+      }
       if (!e.manual?.eps.length) continue;
     }
     for (let i = 0; i < 7; i++) {
@@ -298,7 +329,7 @@ export function weekItems(entries: CalEntry[], ws: Date): CalEntry[] {
       const k = dayKey(d);
       for (const h of hitsOn(e, d)) {
         const epLabel = h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP';
-        out.push({ ...e, start: k, end: k, open: false, ep: h.ep, epLabel, epLast: h.last });
+        out.push({ ...e, start: k, end: k, open: false, ep: h.ep, epLabel, epLast: h.last, ...(h.back ? { epBack: true } : {}) });
       }
     }
   }
