@@ -73,6 +73,11 @@ export const IconGrid = (p: P) => (
     <rect x="3" y="16" width="7" height="5" rx="1.5" />
   </Svg>
 );
+export const IconCheck = (p: P) => (
+  <Svg {...p}>
+    <path d="m5 12 5 5L20 7" />
+  </Svg>
+);
 export const IconCheckAll = (p: P) => (
   <Svg {...p}>
     <path d="M2 12l5 5L18 6M12 17l1 1 9-11" />

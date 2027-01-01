@@ -86,7 +86,8 @@ describe('placeStart', () => {
 describe('toCalEntry', () => {
   it('descarta lo que no va en el calendario', () => {
     expect(toCalEntry(raw({ listStatus: 'COMPLETED' }))).toBeNull();
-    expect(toCalEntry(raw({ media: 'FINISHED' }))).toBeNull();
+    expect(toCalEntry(raw({ media: 'FINISHED' }))!.kind).toBe('pace');
+    expect(toCalEntry(raw({ media: 'FINISHED', episodes: 12, progress: 12 }))).toBeNull();
     expect(toCalEntry(raw({ listStatus: 'PLANNING', media: 'RELEASING' }))).toBeNull();
   });
   it('viendo + en emisión es "air"; REPEATING también', () => {

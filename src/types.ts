@@ -167,7 +167,8 @@ export interface SearchPage {
 // --- Calendario ---------------------------------------------------------------
 // 'air' = lo que veo y está en emisión · 'plan' = planeado con fecha de estreno exacta ·
 // 'season' = planeado del que solo se sabe la temporada, el mes o el año (se coloca al inicio, aproximado).
-export type CalKind = 'air' | 'plan' | 'season';
+// 'pace' = ya terminado y sin acabar de ver: solo sale si el usuario le pone un ritmo.
+export type CalKind = 'air' | 'plan' | 'season' | 'pace';
 
 export interface CalEntry {
   provider: ServiceId;
@@ -210,6 +211,19 @@ export interface ManualCal {
   startTime?: string;
   end?: string;
   eps?: Record<string, ManualEp>; // clave: número de episodio
+  plan?: PacePlan;
+}
+// Ritmo propio para ver un anime terminado: libre (sin días), cada cierto intervalo o por días de la semana.
+export interface PacePlan {
+  mode: 'free' | 'every' | 'days';
+  n?: number; // every: episodios por sesión
+  every?: number; // every: cada cuántos…
+  unit?: 'day' | 'week' | 'month';
+  days?: number[]; // days: episodios de lunes a domingo
+  time?: string; // HH:MM o ''
+  from: string; // AAAA-MM-DD desde el que cuenta el ritmo…
+  ep: number; // …y episodio que tocaba ese día
+  paused?: boolean;
 }
 export interface ManualHit {
   ep: number;

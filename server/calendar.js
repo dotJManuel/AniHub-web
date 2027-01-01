@@ -52,6 +52,20 @@ async function run(url, text, params) {
   }
 }
 
+// Ritmo propio de un anime terminado (PacePlan en src/types.ts).
+const int = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
+function cleanPlan(p) {
+  if (!p || typeof p !== 'object' || !DAY.test(p.from) || !int(p.ep, 1, 99_999) || (p.time && !TIME.test(p.time))) return undefined;
+  const out = { mode: p.mode, from: p.from, ep: p.ep, time: p.time || '', ...(p.paused === true ? { paused: true } : {}) };
+  if (p.mode === 'free') return out;
+  if (p.mode === 'every') {
+    if (!int(p.n, 1, 99) || !int(p.every, 1, 365) || !['day', 'week', 'month'].includes(p.unit)) return undefined;
+    return { ...out, n: p.n, every: p.every, unit: p.unit };
+  }
+  if (p.mode !== 'days' || !Array.isArray(p.days) || p.days.length !== 7 || !p.days.every((n) => int(n, 0, 99)) || !p.days.some(Boolean)) return undefined;
+  return { ...out, days: p.days };
+}
+
 // Deja solo los campos conocidos y con formato válido; undefined si algo no lo es.
 export function cleanManual(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return undefined;
@@ -75,6 +89,11 @@ export function cleanManual(d) {
       eps[n] = { date: e.date, time: e.time || '', follow: e.follow === true };
     }
     if (list.length) out.eps = eps;
+  }
+  if (d.plan !== undefined) {
+    const plan = cleanPlan(d.plan);
+    if (!plan) return undefined;
+    out.plan = plan;
   }
   return Object.keys(out).length ? out : undefined;
 }

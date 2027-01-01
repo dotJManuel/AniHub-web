@@ -56,12 +56,13 @@ export interface RawCal {
 }
 
 // Convierte un anime de la lista en una entrada del calendario, o null si no va en él
-// (solo: viendo + en emisión, y planeado + aún sin estrenar).
+// (solo: viendo + en emisión, planeado + aún sin estrenar, y lo terminado que falta por ver, como 'pace').
 export function toCalEntry(r: RawCal): CalEntry | null {
   const watching = r.listStatus === 'WATCHING' || r.listStatus === 'REPEATING';
   let kind: CalKind;
   if (watching && r.media === 'RELEASING') kind = 'air';
   else if (r.listStatus === 'PLANNING' && r.media === 'NOT_YET_RELEASED') kind = 'plan';
+  else if (r.media === 'FINISHED' && (watching || r.listStatus === 'PLANNING') && !(r.episodes && r.progress >= r.episodes)) kind = 'pace';
   else return null;
 
   // El horario exacto del estreno (AniList ep. 1) manda sobre la fecha: ya está en hora local.
@@ -73,7 +74,7 @@ export function toCalEntry(r: RawCal): CalEntry | null {
   let end: string | null = null;
   let endEstimated = false;
   let open = false;
-  if (kind !== 'season') {
+  if (kind === 'air' || kind === 'plan') {
     if (FULL.test(r.endDate)) end = r.endDate;
     else if (r.episodes && r.slotAt && r.slotEp != null) {
       end = unixDay(r.slotAt + (r.episodes - r.slotEp) * WEEK_S);

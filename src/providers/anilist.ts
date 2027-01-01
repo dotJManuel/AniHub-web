@@ -165,7 +165,7 @@ export async function getByStatus(type: MediaType, status: ListStatus): Promise<
 
 export const getCurrent = (type: MediaType) => getByStatus(type, 'WATCHING');
 
-// --- Calendario: viendo + en emisión y planeados sin estrenar ---------------------------------
+// --- Calendario: viendo + en emisión, planeados sin estrenar y terminados por ver ---------------------------------
 
 const CAL_QUERY = `
 query ($userId: Int, $chunk: Int) {
@@ -198,7 +198,7 @@ export async function getCalendar(): Promise<CalEntry[]> {
     for (const list of col?.lists || []) {
       for (const e of list.entries) {
         const m = e.media;
-        if (seen.has(m.id) || (m.status !== 'RELEASING' && m.status !== 'NOT_YET_RELEASED')) continue;
+        if (seen.has(m.id) || !['RELEASING', 'NOT_YET_RELEASED', 'FINISHED'].includes(m.status)) continue;
         seen.add(m.id);
         const n = m.nextAiringEpisode;
         const entry = toCalEntry({

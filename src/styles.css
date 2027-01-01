@@ -585,6 +585,7 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 .cal-sw.air { background: currentColor; }
 .cal-sw.plan { border: 1px solid currentColor; border-left-width: 3px; }
 .cal-sw.season { border: 1px dashed currentColor; }
+.cal-sw.pace { background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px); }
 .cal-body { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
 .cal-grid { flex: 999 1 680px; min-width: 0; background: var(--sf); border: 1px solid var(--ln); border-radius: 14px; }
 .cal-dow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--ln); }
@@ -754,3 +755,28 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 }
 .pane.side { position: fixed; inset: 0; z-index: 11; overflow: hidden; background: var(--bg); }
 .pane.anim { transition: transform 0.2s cubic-bezier(0.22, 0.8, 0.3, 1); }
+
+/* "Mi ritmo": animes terminados que el usuario reparte a su gusto */
+.pace-seen { flex: none; align-self: center; padding: 0 10px; gap: 5px; font-size: 12px; }
+.pace-add { justify-content: center; flex: none; }
+.cal-lists .segmented { flex: none; }
+.cal-lists .seg { padding: 0 6px; white-space: nowrap; }
+.pace-ed .segmented .seg { flex: 1; padding: 0 6px; }
+.pace-ed .pace-sum { color: var(--tx); font-size: 14px; }
+.pace-ed .cal-ed-follow { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--tx); }
+.pace-every { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; }
+.pace-when { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pace-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.pace-day { height: 44px; padding: 0; border: 1px solid var(--ln); border-radius: 10px; background: var(--bg); color: var(--mu); font: 500 13px 'Geist', sans-serif; cursor: pointer; }
+.pace-day:hover { border-color: var(--mu); color: var(--tx); }
+.pace-day.on { background: var(--ac); border-color: var(--ac); color: var(--on-ac); font-weight: 600; }
+.pace-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.pace-presets .btn { padding: 0 12px; font-size: 13px; }
+.pace-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.pace-options { display: flex; flex-direction: column; gap: 6px; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; }
+.pace-option { display: flex; gap: 12px; align-items: center; flex: none; min-height: 60px; padding: 6px 10px 6px 6px; border: 0; border-radius: 10px; background: var(--sf2); color: var(--tx); text-align: left; cursor: pointer; }
+.pace-option:hover { background: var(--ln); }
+.pace-option img, .pace-option .ph { width: 36px; height: 50px; object-fit: cover; border-radius: 6px; background: var(--ln); flex: none; }
+.pace-option > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pace-option b { font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.pace-option .mono { font-size: 11px; color: var(--mu); }

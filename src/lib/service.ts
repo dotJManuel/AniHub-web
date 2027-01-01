@@ -47,8 +47,10 @@ export async function setProgress(
   id: number,
   progress: number,
   total: number,
+  rewatching = false, // conserva "volviendo a ver" hasta el último episodio
 ) {
-  const status = computeStatus(progress, Number(total) || 0);
+  const done = computeStatus(progress, Number(total) || 0);
+  const status = rewatching && done === 'WATCHING' ? 'REPEATING' : done;
   if (service === 'anilist') await anilist.save(id, progress, status);
   else await mal.save(id, type, progress, status);
   return { progress, status };

@@ -90,7 +90,8 @@ describe('toCalEntry', () => {
   });
   it('otros estados no van al calendario', () => {
     expect(toCalEntry(raw({ listStatus: 'COMPLETED' }))).toBeNull();
-    expect(toCalEntry(raw({ listStatus: 'WATCHING', media: 'FINISHED' }))).toBeNull();
+    expect(toCalEntry(raw({ listStatus: 'WATCHING', media: 'FINISHED' }))!.kind).toBe('pace');
+    expect(toCalEntry(raw({ listStatus: 'PAUSED', media: 'FINISHED' }))).toBeNull();
   });
   it('fin estimado por nº de episodios (semanal)', () => {
     const e = toCalEntry(raw({ episodes: 12 }))!;

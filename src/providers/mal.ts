@@ -112,7 +112,7 @@ export async function getByStatus(type: MediaType, status: ListStatus): Promise<
 
 export const getCurrent = (type: MediaType) => getByStatus(type, 'WATCHING');
 
-// --- Calendario: viendo + en emisión y planeados sin estrenar ---------------------------------
+// --- Calendario: viendo + en emisión, planeados sin estrenar y terminados por ver ---------------------------------
 
 const CAL_FIELDS =
   'list_status,num_episodes,status,main_picture,start_date,end_date,start_season,broadcast,media_type,source,average_episode_duration';
@@ -126,11 +126,11 @@ export async function getCalendar(): Promise<CalEntry[]> {
       );
       for (const row of data.data || []) {
         const n = row.node;
-        if (n.status !== 'currently_airing' && n.status !== 'not_yet_aired') continue;
+        if (!['currently_airing', 'not_yet_aired', 'finished_airing'].includes(n.status)) continue;
         const ls = row.list_status || {};
         const airing = n.status === 'currently_airing';
         // MAL no da el horario del ep. 1: fecha de estreno + hora de emisión (JST) como estimación.
-        const premiereAt = airing ? null : jstToUnix(n.start_date, n.broadcast?.start_time);
+        const premiereAt = n.status !== 'not_yet_aired' ? null : jstToUnix(n.start_date, n.broadcast?.start_time);
         const entry = toCalEntry({
           provider: 'mal',
           id: n.id,
