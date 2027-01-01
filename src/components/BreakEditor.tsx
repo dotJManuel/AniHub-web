@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useT } from '../hooks';
+import Tip from './Tip';
 import type { AirBreak } from '../types';
 
 // Pausar (o ajustar la pausa de) un anime que el sitio sigue dando "en emisión".
@@ -67,10 +68,13 @@ export default function BreakEditor({
                 {t('cal.edDate')}
                 <input className="field" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
               </label>
-              <label>
-                {t('brk.ep')}
-                <input className="field" type="number" inputMode="numeric" min={1} max={episodes || undefined} value={ep} onChange={(e) => setEp(e.target.value)} />
-              </label>
+              <div className="tip-wrap">
+                <label>
+                  {t('brk.ep')}
+                  <input className="field" type="number" inputMode="numeric" min={1} max={episodes || undefined} value={ep} onChange={(e) => setEp(e.target.value)} />
+                </label>
+                <Tip text={t('tip.ep')} />
+              </div>
             </div>
           )}
           <label className="brk-opt">

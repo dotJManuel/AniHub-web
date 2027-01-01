@@ -8,6 +8,7 @@ import { IconArrowUpRight, IconClose, IconEdit, IconPause, IconPlay, IconPlus } 
 import PaceEditor from '../components/PaceEditor';
 import StatPanel, { type StatCell } from '../components/StatPanel';
 import { siteName } from '../components/Tile';
+import Tip from '../components/Tip';
 import { useAuthStatus, useLang, useMediaStatus, usePref, useT, useToast, type TFn } from '../hooks';
 import { breakDraft, onBreak, resumed, setBreaks, withBreak } from '../lib/breaks';
 import { applyManual, dayKey } from '../lib/calendar';
@@ -341,6 +342,7 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
                   {rest ? <IconEdit size={15} /> : <IconPause size={15} />}
                   {t(rest ? 'brk.edit' : 'brk.title')}
                 </button>
+                {!rest?.mine && <Tip text={t(rest ? 'tip.auto' : 'tip.pause', { site: siteName(d.provider) })} />}
               </>
             )}
             {d.streaming.map((l) => (
@@ -380,7 +382,10 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
           )}
           {datable && (
             <div className="dsec">
-              <span className="lbl">// {t(isPace ? 'pace.title' : 'detail.dates')}</span>
+              <div className="tip-head">
+                <span className="lbl">// {t(isPace ? 'pace.title' : 'detail.dates')}</span>
+                <Tip text={isPace ? t('tip.pace') : t('tip.dates', { site: siteName(d.provider) })} />
+              </div>
               {myDates.length > 0 ? (
                 <dl className="info-list">
                   {myDates.map(([k, v]) => (
