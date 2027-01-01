@@ -2,17 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import BreakEditor from '../components/BreakEditor';
+import CalEditor from '../components/CalEditor';
 import { SubHeader } from '../components/Header';
-import { IconArrowUpRight, IconClose, IconEdit, IconPause, IconPlay } from '../components/Icons';
+import { IconArrowUpRight, IconClose, IconEdit, IconPause, IconPlay, IconPlus } from '../components/Icons';
+import PaceEditor from '../components/PaceEditor';
 import StatPanel, { type StatCell } from '../components/StatPanel';
 import { siteName } from '../components/Tile';
-import { useAuthStatus, useLang, useMediaStatus, useT, useToast, type TFn } from '../hooks';
+import { useAuthStatus, useLang, useMediaStatus, usePref, useT, useToast, type TFn } from '../hooks';
 import { breakDraft, onBreak, resumed, setBreaks, withBreak } from '../lib/breaks';
-import { applyManual } from '../lib/calendar';
+import { applyManual, dayKey } from '../lib/calendar';
+import { entryOfDetail, manualRows } from '../lib/detailCal';
 import { useManualDates } from '../lib/useManualDates';
 import { cleanSynopsis, fmtDateTime, fmtNum, fmtPartialDate, initials, longCountdown, slugify, weekdayTime } from '../lib/format';
 import * as service from '../lib/service';
-import type { AirBreak, CalEntry, Detail as DetailT, EntryInput, Link as LinkT, MediaType, ServiceId, ServiceList, Status } from '../types';
+import type { AirBreak, CalEntry, Detail as DetailT, EntryInput, Link as LinkT, ManualCal, MediaType, PacePlan, ServiceId, ServiceList, Status } from '../types';
 
 const statusOptions = (t: TFn, type: MediaType): [Status, string][] => [
   ['WATCHING', type === 'anime' ? t('st.watching') : t('st.reading')],
@@ -102,7 +105,7 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
   // --- Pausa de la emisión: se guarda en la cuenta de este sitio ---
   const connected = useAuthStatus()[d.provider];
   const airing = isAnime && d.release === 'releasing';
-  const dates = useManualDates(d.provider, connected && airing);
+  const dates = useManualDates(d.provider, connected && isAnime);
   const breaks = dates.manual[d.id]?.breaks;
   const rest = airing ? onBreak(d.next, breaks) : null;
   const [pausing, setPausing] = useState(false);
@@ -113,6 +116,24 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
   };
   // Si el calendario ya está cargado, de ahí sale desde cuándo está parado.
   const calEntry = queryClient.getQueryData<CalEntry[]>(['calendar', d.provider])?.find((e) => e.id === d.id);
+
+  // --- Fechas (o ritmo, si ya terminó de emitirse): los mismos ajustes que en el calendario ---
+  const manual = dates.manual[d.id];
+  const datable = connected ? entryOfDetail(d) : null;
+  const isPace = datable?.kind === 'pace';
+  const myDates = datable ? manualRows(t, lang, datable, manual, fmtPartialDate) : [];
+  const [dating, setDating] = useState(false);
+  const [, setPaceOn] = usePref('calPace', '1');
+  const saveDates = (m: ManualCal | null) => {
+    dates.save(d.id, setBreaks(m || undefined, breaks || []));
+    setDating(false);
+  };
+  const savePace = (plan: PacePlan | null) => {
+    const { plan: old, ...others } = manual || {};
+    dates.save(d.id, plan ? { ...others, plan } : Object.keys(others).length ? others : null);
+    if (!old) setPaceOn('1'); // que se vea en el calendario lo recién añadido
+    setDating(false);
+  };
 
   // --- Panel "Mi lista" ---
   const initial = useMemo<EntryInput>(
@@ -268,6 +289,11 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
         />
       )}
 
+      {dating && datable && !isPace && <CalEditor entry={{ ...datable, aired: calEntry?.aired }} value={manual} onSave={saveDates} onClose={() => setDating(false)} />}
+      {dating && datable && isPace && (
+        <PaceEditor entry={datable} value={manual?.plan} options={[]} today={dayKey(new Date())} onSave={(_, plan) => savePace(plan)} onClose={() => setDating(false)} />
+      )}
+
       <section className="hero">
         {d.image ? (
           <button className="hero-cover zoomable" onClick={() => setZoom(true)} title={t('detail.viewFull')} aria-label={t('detail.viewFull')}>
@@ -350,6 +376,29 @@ function DetailBody({ d, loadingExtras }: { d: DetailT; loadingExtras: boolean }
                   </div>
                 ))}
               </dl>
+            </div>
+          )}
+          {datable && (
+            <div className="dsec">
+              <span className="lbl">// {t(isPace ? 'pace.title' : 'detail.dates')}</span>
+              {myDates.length > 0 ? (
+                <dl className="info-list">
+                  {myDates.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="dnote">{isPace ? t('pace.noneYet') : t('detail.noDates', { site: siteName(d.provider) })}</p>
+              )}
+              <div className="row-wrap">
+                <button type="button" className="btn sm" disabled={!dates.ready} onClick={() => setDating(true)}>
+                  {isPace && !manual?.plan ? <IconPlus size={14} /> : <IconEdit size={14} />}
+                  {t(!isPace ? 'cal.edit' : manual?.plan ? 'pace.edit' : 'pace.addThis')}
+                </button>
+              </div>
             </div>
           )}
           {syn.text && (
