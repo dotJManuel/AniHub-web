@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MainHeader } from '../components/Header';
 import CalEditor from '../components/CalEditor';
 import PaceEditor from '../components/PaceEditor';
-import { IconArrowLeft, IconCheck, IconClose, IconEdit } from '../components/Icons';
+import { IconArrowLeft, IconCheck, IconPlus, IconClose, IconEdit } from '../components/Icons';
 import { siteName } from '../components/Tile';
 import { useAuthStatus, useLang, usePref, useSource, useT, useToast, type TFn } from '../hooks';
 import {
@@ -260,10 +260,12 @@ export default function Calendar() {
     [cal.data, pace, today],
   );
   const colorOf = useColors(colored);
-  const [paceEdit, setPaceEdit] = useState<PaceEntry | 'new' | null>(null);
+  const [paceEdit, setPaceEdit] = useState<PaceEntry | { day?: string } | null>(null);
+  const editing = paceEdit && 'entry' in paceEdit ? paceEdit : undefined;
   const savePace = (e: CalEntry, plan: PacePlan | null) => {
     const { plan: _old, ...rest } = manual[e.id] || {};
     dates.save(e.id, plan ? { ...rest, plan } : Object.keys(rest).length ? rest : null);
+    if (paceEdit && !editing) setPaceOn('1'); // que se vea lo recién añadido
     setPaceEdit(null);
   };
   const toast = useToast();
@@ -350,6 +352,10 @@ export default function Calendar() {
       document.removeEventListener('keydown', onKey);
     };
   }, [pop]);
+
+  // Agregar un anime que empiece el día elegido (de hoy en adelante).
+  const canAdd = sel >= today && dates.ready && options.length > 0;
+  const addLabel = t('pace.addOn', { d: new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(parseDay(sel)) });
 
   const fromState = { from: `${location.pathname}?m=${ym}&d=${sel}` };
   const detailTo = (e: CalEntry) => `/detail/${e.provider}/anime/${e.id}`;
@@ -562,6 +568,15 @@ export default function Calendar() {
                       );
                     })}
                   </div>
+                  {canAdd &&
+                    w.days.map(
+                      (d, c) =>
+                        dayKey(d) === sel && (
+                          <button key={sel} type="button" className="cal-add" style={{ left: `calc(${c + 1} / 7 * 100% - 34px)` }} onClick={() => setPaceEdit({ day: sel })} aria-label={addLabel} title={addLabel}>
+                            <IconPlus size={16} />
+                          </button>
+                        ),
+                    )}
                   {pop?.week === wi && (() => {
                     // Ancla: la barra abierta, o la celda "+N" del día cuando se abrió desde su lista.
                     const b = pop.day != null ? { c0: pop.day, c1: pop.day, lane: w.lanes - 1 } : w.bars.find((x) => keyOf(x.entry) === pop.key);
@@ -684,6 +699,12 @@ export default function Calendar() {
                 ) : (
                   <p className="muted">{t('cal.noDay')}</p>
                 )}
+                {canAdd && (
+                  <button type="button" className="btn pace-add" onClick={() => setPaceEdit({ day: sel })} aria-label={addLabel}>
+                    <IconPlus size={16} />
+                    {t('pace.addDay')}
+                  </button>
+                )}
                 <p className="muted small">{t('cal.localTime')}</p>
               </section>
 
@@ -743,7 +764,7 @@ export default function Calendar() {
                   </button>
                 )}
                 {tab === 'pace' && options.length > 0 && (
-                  <button type="button" className="btn pace-add" disabled={!dates.ready} onClick={() => setPaceEdit('new')}>
+                  <button type="button" className="btn pace-add" disabled={!dates.ready} onClick={() => setPaceEdit({})}>
                     {t('pace.add')}
                   </button>
                 )}
@@ -763,8 +784,9 @@ export default function Calendar() {
       )}
       {paceEdit && (
         <PaceEditor
-          entry={paceEdit === 'new' ? undefined : paceEdit.entry}
-          value={paceEdit === 'new' ? undefined : paceEdit.plan}
+          entry={editing?.entry}
+          value={editing?.plan}
+          day={'day' in paceEdit ? paceEdit.day : undefined}
           options={options}
           today={today}
           onSave={savePace}

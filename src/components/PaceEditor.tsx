@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLang, useT } from '../hooks';
-import { addDays } from '../lib/calendar';
+import { addDays, parseDay } from '../lib/calendar';
 import { fmtPartialDate, normalize } from '../lib/format';
 import { paceSlots, samePace } from '../lib/pace';
 import type { CalEntry, PacePlan } from '../types';
@@ -11,12 +11,14 @@ const PLURAL = { day: 'pace.uDays', week: 'pace.uWeeks', month: 'pace.uMonths' }
 const PRESETS = { all: [0, 1, 2, 3, 4, 5, 6], work: [0, 1, 2, 3, 4], end: [5, 6] } as const; // lunes = 0
 const MAX_ROWS = 60; // con listas enormes se afina buscando
 
-// Ritmo de un anime terminado. Sin `entry` primero se elige uno de `options`. Ninguna fecha es obligatoria.
+// Ritmo de un anime terminado. Sin `entry` primero se elige uno de `options`; con `day` (elegido en
+// el calendario) se propone ese día de la semana, empezando en él. Ninguna fecha es obligatoria.
 export default function PaceEditor({
   entry: fixed,
   value,
   options,
   today,
+  day,
   onSave,
   onClose,
 }: {
@@ -24,25 +26,27 @@ export default function PaceEditor({
   value?: PacePlan;
   options: CalEntry[];
   today: string;
+  day?: string;
   onSave: (e: CalEntry, p: PacePlan | null) => void;
   onClose: () => void;
 }) {
   const t = useT();
   const { lang } = useLang();
   const ref = useRef<HTMLDialogElement>(null);
+  const dayCol = day ? (parseDay(day).getDay() + 6) % 7 : -1;
   const [picked, setPicked] = useState<CalEntry | undefined>(fixed);
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<PacePlan['mode']>(value?.mode ?? 'free');
+  const [mode, setMode] = useState<PacePlan['mode']>(value?.mode ?? (day ? 'days' : 'free'));
   const [n, setN] = useState(String(value?.n ?? 1));
   const [every, setEvery] = useState(String(value?.every ?? 1));
   const [unit, setUnit] = useState<NonNullable<PacePlan['unit']>>(value?.unit ?? 'day');
   // Días marcados y cuántos episodios: los mismos en todos, o una cantidad por día si `vary`.
-  const [on, setOn] = useState<boolean[]>(() => Array.from({ length: 7 }, (_, i) => !!value?.days?.[i]));
+  const [on, setOn] = useState<boolean[]>(() => Array.from({ length: 7 }, (_, i) => (value?.days ? !!value.days[i] : i === dayCol)));
   const [dayN, setDayN] = useState(String(value?.days?.find(Boolean) ?? 1));
   const [vary, setVary] = useState(() => new Set(value?.days?.filter(Boolean)).size > 1);
   const [days, setDays] = useState<string[]>(() => Array.from({ length: 7 }, (_, i) => String(value?.days?.[i] || '')));
   const [time, setTime] = useState(value?.time ?? '');
-  const [start, setStart] = useState(value && value.from > today ? value.from : '');
+  const [start, setStart] = useState(value && value.from > today ? value.from : day && day > today ? day : '');
   const [paused, setPaused] = useState(!!value?.paused);
   const [err, setErr] = useState('');
 
@@ -105,7 +109,13 @@ export default function PaceEditor({
       <form onSubmit={submit} noValidate>
         <div>
           <h2 id="pace-title">{t(picked ? 'pace.title' : 'pace.pick')}</h2>
-          <p>{picked ? picked.title : t('pace.pickHelp')}</p>
+          <p>
+            {picked
+              ? picked.title
+              : day
+                ? t('pace.pickDay', { d: new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(parseDay(day)) })
+                : t('pace.pickHelp')}
+          </p>
         </div>
         {!picked ? (
           <>

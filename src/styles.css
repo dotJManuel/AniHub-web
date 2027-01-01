@@ -758,6 +758,10 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 
 /* "Mi ritmo": animes terminados que el usuario reparte a su gusto */
 .pace-seen { flex: none; align-self: center; padding: 0 10px; gap: 5px; font-size: 12px; }
+.cal-add { position: absolute; top: 4px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: var(--ac); color: var(--on-ac); cursor: pointer; }
+.cal-add:hover { filter: brightness(1.07); }
+/* En el móvil la celda es estrecha: se usa el botón del día, que se lleva a la vista al tocarlo */
+@media (max-width: 640px) { .cal-add { display: none; } }
 .pace-add { justify-content: center; flex: none; }
 .cal-lists .segmented { flex: none; }
 .cal-lists .seg { padding: 0 6px; white-space: nowrap; }
