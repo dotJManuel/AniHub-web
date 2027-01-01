@@ -66,6 +66,7 @@ export default function Settings() {
   const [scale, setScale] = useScale();
   const [activeTab] = usePref('activeTab', 'mal');
   const [defaultSource, setDefaultSource] = usePref('defaultSource', activeTab);
+  const [startPage, setStartPage] = usePref('startPage', 'list');
   const status = useAuthStatus();
   const [active, setActive] = useState('cuentas');
   const [msg, setMsg] = useState('');
@@ -159,6 +160,23 @@ export default function Settings() {
                   { id: 'system', label: t('set.system') },
                   { id: 'light', label: t('set.light') },
                   { id: 'dark', label: t('set.dark') },
+                ]}
+              />
+            </div>
+            <div className="hr" />
+            <div className="pref-row">
+              <div className="t">
+                <b>{t('set.startPage')}</b>
+                <span>{t('set.startPageSub')}</span>
+              </div>
+              <Segmented<'list' | 'calendar'>
+                className="sans flat"
+                label={t('set.startPage')}
+                value={startPage === 'calendar' ? 'calendar' : 'list'}
+                onChange={setStartPage}
+                options={[
+                  { id: 'list', label: t('home.myList') },
+                  { id: 'calendar', label: t('nav.calendar') },
                 ]}
               />
             </div>

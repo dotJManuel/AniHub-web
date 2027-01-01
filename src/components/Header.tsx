@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStatus, useT, useTheme } from '../hooks';
 import * as service from '../lib/service';
 import type { ServiceId } from '../types';
-import { IconArrowLeft, IconBell, IconCalendar, IconMoon, IconRefresh, IconSearch, IconSliders, IconSun } from './Icons';
+import { IconArrowLeft, IconBell, IconCalendar, IconGrid, IconMoon, IconRefresh, IconSearch, IconSliders, IconSun } from './Icons';
 import Segmented, { type SegOption } from './Segmented';
 
 export const SOURCES: SegOption<ServiceId>[] = [
@@ -51,7 +51,7 @@ export function Logo() {
   );
 }
 
-// Header principal (Lista): logo, fuente MAL | AniList y acciones.
+// Header principal (Lista y Calendario): logo, cambio entre ambas, fuente MAL | AniList y acciones.
 export function MainHeader({
   source,
   onSource,
@@ -80,16 +80,22 @@ export function MainHeader({
     <header className="hdr">
       <div className="hdr-in container">
         <Logo />
+        {/* En móvil esto lo hace la barra de abajo. */}
+        <nav className="hdr-nav hide-m" aria-label={t('nav.main')}>
+          <NavLink to="/" end aria-label={t('home.myList')} title={t('home.myList')}>
+            <IconGrid size={20} />
+          </NavLink>
+          <NavLink to="/calendar" aria-label={t('nav.calendar')} title={t('nav.calendar')}>
+            <IconCalendar size={20} />
+          </NavLink>
+        </nav>
+        <div className="grow" />
         {sources.length > 1 && (
           <Segmented className="hdr-seg" label={t('hdr.source')} value={source} options={sources} onChange={onSource} />
         )}
-        <div className="grow" />
         <div className="hdr-actions">
           <Link to="/search" className="ibtn hide-m" aria-label={t('nav.search')} title={t('nav.search')}>
             <IconSearch />
-          </Link>
-          <Link to="/calendar" className="ibtn hide-m" aria-label={t('nav.calendar')} title={t('nav.calendar')}>
-            <IconCalendar />
           </Link>
           {!hideSync && (
             <button className={`ibtn${syncing ? ' spin' : ''}`} onClick={sync} aria-label={t('hdr.sync')} title={t('hdr.sync')}>

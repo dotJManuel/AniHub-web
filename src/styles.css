@@ -139,6 +139,11 @@ img { display: block; }
 }
 .logo-word { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
 .hdr-actions { display: flex; gap: 8px; }
+/* Mi lista | Calendario */
+.hdr-nav { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--ln); border-radius: 12px; background: var(--sf); }
+.hdr-nav a { display: grid; place-items: center; width: 52px; height: 44px; border-radius: 9px; color: var(--mu); }
+.hdr-nav a:hover { background: var(--sf2); color: var(--tx); }
+.hdr-nav a.active { background: color-mix(in srgb, var(--ac) 15%, transparent); color: var(--act); }
 .route-path { font: 400 13px 'Geist Mono', monospace; color: var(--mu); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ==========================================================================
@@ -452,7 +457,15 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 /* ==========================================================================
    Responsive
    ========================================================================== */
+@media (max-width: 780px) and (min-width: 641px) {
+  .hdr-nav ~ .hdr-seg .seg { padding: 0 8px; font-size: 12px; }
+  .hdr-in:has(.hdr-nav) { gap: 6px; }
+  .hdr-in:has(.hdr-nav) .logo-word { display: none; }
+  .hdr-nav ~ .hdr-actions { gap: 6px; }
+}
 @media (max-width: 1024px) and (min-width: 641px) {
+  .hdr-in { gap: 12px; }
+  .hdr-nav a { width: 44px; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .hero-head h1 { font-size: 34px; }
 }
@@ -470,6 +483,8 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
   .hdr-seg .seg { height: 28px; padding: 0 10px; font-size: 12px; }
   .hdr-in .grow { flex: 1 1 0; }
   .hdr-in .hdr-actions { gap: 6px; }
+  .hdr-nav + .grow { order: 1; } /* la fuente sigue junto al logo */
+  .hdr-nav ~ .hdr-actions { order: 2; }
   .hdr .ibtn { width: 36px; height: 36px; }
   .hdr .btn { height: 36px; padding: 0 12px; }
   .hide-m { display: none !important; }

@@ -13,18 +13,20 @@ import ScrollTop from './components/ScrollTop';
 import BottomNav from './components/BottomNav';
 import SwipePages from './components/SwipePages';
 
-// Al abrir la app (una vez por sesión) se muestra la "Fuente predeterminada" de Ajustes.
-function applyDefaultSource() {
+// Al abrir la app (una vez por sesión) se aplican la "Fuente predeterminada" y la "Pantalla inicial" de Ajustes.
+function applyLaunchPrefs() {
   try {
     if (sessionStorage.getItem('anihub:init')) return;
     sessionStorage.setItem('anihub:init', '1');
     const def = storage.getPref('defaultSource');
     if (def === 'mal' || def === 'anilist') storage.setPref('activeTab', def);
+    // Solo al entrar por la raíz: un enlace directo a otra pantalla se respeta.
+    if (location.pathname === '/' && storage.getPref('startPage') === 'calendar') history.replaceState(null, '', '/calendar');
   } catch {
     /* sin sessionStorage */
   }
 }
-applyDefaultSource();
+applyLaunchPrefs();
 
 export default function App() {
   useApplyTheme();
