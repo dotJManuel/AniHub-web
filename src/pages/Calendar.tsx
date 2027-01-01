@@ -573,7 +573,7 @@ export default function Calendar() {
                       (d, c) =>
                         dayKey(d) === sel && (
                           <button key={sel} type="button" className="cal-add" style={{ left: `calc(${c + 1} / 7 * 100% - 34px)` }} onClick={() => setPaceEdit({ day: sel })} aria-label={addLabel} title={addLabel}>
-                            <IconPlus size={16} />
+                            <IconPlus size={13} />
                           </button>
                         ),
                     )}
