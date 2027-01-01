@@ -747,3 +747,10 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
   .cal-ed-ep > .cal-edit { order: 1; }
   .cal-ed-ep > :nth-child(2), .cal-ed-ep > :nth-child(3), .cal-ed-ep > .cal-ed-follow { order: 2; grid-column: 1 / -1; }
 }
+
+/* Deslizar entre secciones (móvil): la vecina flota fuera de la pantalla y ambas siguen al dedo. */
+@media (max-width: 640px) {
+  .panes { overflow-x: clip; min-height: 100vh; min-height: 100dvh; } /* toda la pantalla recibe el gesto, aunque haya poco contenido */
+}
+.pane.side { position: fixed; inset: 0; z-index: 11; overflow: hidden; background: var(--bg); }
+.pane.anim { transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.3, 1); }

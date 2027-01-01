@@ -11,6 +11,7 @@ import Settings from './pages/Settings';
 import Callback from './pages/Callback';
 import ScrollTop from './components/ScrollTop';
 import BottomNav from './components/BottomNav';
+import SwipePages from './components/SwipePages';
 
 // Al abrir la app (una vez por sesión) se muestra la "Fuente predeterminada" de Ajustes.
 function applyDefaultSource() {
@@ -31,6 +32,7 @@ export default function App() {
   const { pathname } = useLocation();
   // La barra inferior vive aquí (no en cada página) para que el valle se mueva entre pantallas; el detalle y el callback no la llevan.
   const showNav = !/^\/(detail|callback)(\/|$)/.test(pathname);
+  const [swipeTo, setSwipeTo] = useState<number | null>(null);
   const [toast, setToast] = useState<{ msg: string; err: boolean; show: boolean }>({
     msg: '',
     err: false,
@@ -46,17 +48,21 @@ export default function App() {
 
   return (
     <ToastContext.Provider value={showToast}>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/search" element={<Search />} />
-        <Route path="/detail/:service/:type/:id" element={<Detail />} />
-        <Route path="/calendar" element={<Calendar />} />
-        <Route path="/notifications" element={<Notifications />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/callback" element={<Callback />} />
-        <Route path="*" element={<Home />} />
-      </Routes>
-      {showNav && <BottomNav />}
+      <SwipePages onTarget={setSwipeTo}>
+        {(location) => (
+          <Routes location={location}>
+            <Route path="/" element={<Home />} />
+            <Route path="/search" element={<Search />} />
+            <Route path="/detail/:service/:type/:id" element={<Detail />} />
+            <Route path="/calendar" element={<Calendar />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/callback" element={<Callback />} />
+            <Route path="*" element={<Home />} />
+          </Routes>
+        )}
+      </SwipePages>
+      {showNav && <BottomNav target={swipeTo} />}
       <ScrollTop />
       <div className={`toast${toast.show ? ' show' : ''}${toast.err ? ' err' : ''}`} role="status">
         {toast.msg}

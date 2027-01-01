@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { MainHeader } from '../components/Header';
 import { IconClose, IconSearch } from '../components/Icons';
 import ResultCard from '../components/ResultCard';
+import { useSwipedIn } from '../components/SwipePages';
 import { siteName } from '../components/Tile';
 import { useAuthStatus, useDebounced, useScale, useSource, useT } from '../hooks';
 import { pad2 } from '../lib/format';
@@ -48,13 +49,15 @@ export default function Search() {
   const [source, setSource] = useSource();
   const [scale] = useScale();
   const [params, setParams] = useSearchParams();
+  const swipedIn = useSwipedIn();
   const [text, setText] = useState(params.get('q') ?? '');
   const [filter, setFilter] = useState<Filter>('all');
   const q = useDebounced(text.trim(), 350);
 
   useEffect(() => {
-    setParams(q ? { q } : {}, { replace: true });
-  }, [q, setParams]);
+    // Solo si cambia: esta página también se monta como vecina al deslizar y no debe tocar la URL.
+    if ((params.get('q') ?? '') !== q) setParams(q ? { q } : {}, { replace: true });
+  }, [q, params, setParams]);
 
   // La API de MAL exige 3 caracteres como mínimo; AniList acepta 2.
   const min = source === 'mal' ? 3 : 2;
@@ -111,7 +114,7 @@ export default function Search() {
               <input
                 className="search"
                 type="search"
-                autoFocus
+                autoFocus={!swipedIn}
                 placeholder={t('search.placeholder')}
                 aria-label={t('search.aria')}
                 value={text}

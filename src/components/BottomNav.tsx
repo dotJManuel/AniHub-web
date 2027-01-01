@@ -34,26 +34,31 @@ interface Item {
   badge?: boolean;
 }
 
+const ITEMS: Item[] = [
+  { to: '/', key: 'nav.list', icon: <IconGrid size={20} />, exact: true },
+  { to: '/search', key: 'nav.search', icon: <IconSearch size={20} /> },
+  { to: '/calendar', key: 'nav.calendar', icon: <IconCalendar size={20} /> },
+  { to: '/notifications', key: 'nav.activity', icon: <IconBell size={20} />, badge: true },
+  { to: '/settings', key: 'nav.settings', icon: <IconSliders size={20} /> },
+];
+
+// Orden de las secciones: también es el que sigue el gesto de deslizar (SwipePages).
+export const NAV_PATHS = ITEMS.map((i) => i.to);
+export const navIndex = (pathname: string) => ITEMS.findIndex((i) => (i.exact ? pathname === i.to : pathname.startsWith(i.to)));
+
 // Barra inferior flotante de móvil: Lista · Buscar · Actividad · Ajustes.
+// `target`: sección a la que lleva un gesto de deslizar que aún se está animando.
 // "Buscar" abre el buscador global (anime y manga). Un valle animado marca la opción activa.
-export default function BottomNav() {
+export default function BottomNav({ target }: { target: number | null }) {
   const t = useT();
   const { pathname } = useLocation();
   const unread = useUnreadCount();
 
-  const items: Item[] = [
-    { to: '/', key: 'nav.list', icon: <IconGrid size={20} />, exact: true },
-    { to: '/search', key: 'nav.search', icon: <IconSearch size={20} /> },
-    { to: '/calendar', key: 'nav.calendar', icon: <IconCalendar size={20} /> },
-    { to: '/notifications', key: 'nav.activity', icon: <IconBell size={20} />, badge: !!unread.data },
-    { to: '/settings', key: 'nav.settings', icon: <IconSliders size={20} /> },
-  ];
-
-  const routeIdx = items.findIndex((i) => (i.exact ? pathname === i.to : pathname.startsWith(i.to)));
+  const routeIdx = navIndex(pathname);
   // Respuesta inmediata: al tocar una opción el valle ya se mueve; la ruta real lo confirma (o lo corrige) después.
   const [pending, setPending] = useState<number | null>(null);
   useEffect(() => setPending(null), [pathname]);
-  const activeIdx = pending ?? (routeIdx >= 0 ? routeIdx : null);
+  const activeIdx = target ?? pending ?? (routeIdx >= 0 ? routeIdx : null);
 
   const navRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -152,7 +157,7 @@ export default function BottomNav() {
       </svg>
       <span className="bnav-circle" ref={circleRef} aria-hidden="true" />
       <div className="bnav-row" ref={rowRef}>
-        {items.map((it, i) => (
+        {ITEMS.map((it, i) => (
           <Link
             key={it.to}
             to={it.to}
@@ -162,7 +167,7 @@ export default function BottomNav() {
           >
             {it.icon}
             <span className="sr-only">{t(it.key)}</span>
-            {it.badge && <span className="nav-dot" aria-hidden="true" />}
+            {it.badge && !!unread.data && <span className="nav-dot" aria-hidden="true" />}
           </Link>
         ))}
       </div>
