@@ -190,7 +190,8 @@ function infoOf(t: TFn, lang: string, e: CalEntry, today: string, pace?: PaceEnt
   return { rows, fmt, status: pace ? t('pace.status') : rest ? t('brk.status') : e.kind === 'air' ? t('cal.stAir') : t('cal.stPlan') };
 }
 
-type SideTab = 'up' | 'late' | 'no' | 'pace' | 'break';
+const SIDE_TABS = ['late', 'pace', 'break', 'up', 'no'] as const;
+type SideTab = (typeof SIDE_TABS)[number];
 
 export default function Calendar() {
   const t = useT();
@@ -413,7 +414,14 @@ export default function Calendar() {
   const canAdd = sel >= today && dates.ready && options.length > 0;
   const addLabel = t('pace.addOn', { d: new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(parseDay(sel)) });
 
-  const fromState = { from: `${location.pathname}?m=${ym}&d=${sel}` };
+  // Columna lateral: el día elegido o una de las listas (se elige en un menú), una a la vez para que tenga toda la altura.
+  // Al volver de un detalle se conserva la lista (`l`). Lista al entrar: atrasados si los hay; si no, mi ritmo.
+  const listParam = params.get('l') as SideTab | null;
+  const [view, setView] = useState<'day' | 'list'>(listParam && SIDE_TABS.includes(listParam) ? 'list' : 'day');
+  const [picked, setPicked] = useState<{ source: string; tab: SideTab } | null>(view === 'list' ? { source, tab: listParam! } : null);
+  const sideTab = picked?.source === source ? picked.tab : 'late';
+
+  const fromState = { from: `${location.pathname}?m=${ym}&d=${sel}${view === 'list' ? `&l=${sideTab}` : ''}` };
   const detailTo = (e: CalEntry) => `/detail/${e.provider}/anime/${e.id}`;
 
   // En móvil la agenda del día queda bajo la cuadrícula (fuera de pantalla): al tocar un día se lleva a la vista.
@@ -423,15 +431,17 @@ export default function Calendar() {
     if (!scrollAgenda.current) return;
     scrollAgenda.current = false;
     agendaRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [sel]);
+  }, [sel, view]);
 
   const selDate = parseDay(sel);
+  const dayFull = new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(selDate);
+  const dayShort = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(selDate);
   const agenda = useMemo(() => {
     const eps = episodesOn(entries, selDate).map((h) => ({
       entry: h.entry,
       pace: undefined as PaceEntry | undefined,
       at: h.noTime ? '' : hhmm(h.at, 'en-GB'),
-      time: h.noTime ? t('cal.allDay') : hhmm(h.at, lang),
+      time: h.noTime ? '' : hhmm(h.at, lang),
       meta: `${h.back ? `${t('brk.bar').toUpperCase()} · ` : ''}${h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP'}${h.last ? ` · ${h.approx || h.entry.endEstimated ? t('cal.lastApprox') : t('cal.lastEp')}` : ''}${h.manual ? ` · ${t('cal.manualTag')}` : ''}${stateText(stateOn(h.entry, h.ep, sel))}`,
     }));
     const starts = entries
@@ -440,8 +450,8 @@ export default function Calendar() {
         entry: e,
         pace: undefined,
         at: '',
-        time: e.kind === 'season' ? '~' : e.premiereAt ? hhmm(e.premiereAt, lang) : t('cal.allDay'),
-        meta: e.kind === 'season' ? `${approxText(e.approx, lang).toUpperCase()} ${t('info.approx').toUpperCase()}` : t('cal.premiere').toUpperCase(),
+        time: e.kind !== 'season' && e.premiereAt ? hhmm(e.premiereAt, lang) : '',
+        meta: e.kind === 'season' ? `${approxText(e.approx, lang)} · ${t('cal.noUpDay')}` : t('cal.premiere').toUpperCase(),
       }));
     const mine = paceShown.flatMap((p) =>
       p.slots
@@ -453,7 +463,7 @@ export default function Calendar() {
             entry: p.entry,
             pace: left ? p : undefined,
             at: p.plan.time || '',
-            time: p.plan.time ? hhmm(new Date(`${s.day}T${p.plan.time}`).getTime() / 1000, lang) : t('cal.allDay'),
+            time: p.plan.time ? hhmm(new Date(`${s.day}T${p.plan.time}`).getTime() / 1000, lang) : '',
             meta: `${epRange(s)} · ${!left ? t('pace.done') : many ? `${p.entry.progress - s.from + 1}/${s.to - s.from + 1}` : t('pace.tab').toUpperCase()}`,
           };
         }),
@@ -485,13 +495,10 @@ export default function Calendar() {
     [cal.data, manual, now], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // Una sola lista lateral, elegida en un menú. Al entrar: atrasados si los hay; si no, mi ritmo.
-  const [picked, setPicked] = useState<{ source: string; tab: SideTab } | null>(null);
   const lateCount = late.filter((x) => x.left).length;
   useEffect(() => {
     if (cal.data && picked?.source !== source) setPicked({ source, tab: lateCount ? 'late' : 'pace' });
   }, [cal.data, source, picked, lateCount]);
-  const sideTab = picked?.source === source ? picked.tab : 'late';
   const [allRows, setAllRows] = useState(false);
   const tab = sideTab === 'no' && !noDate.length ? 'up' : sideTab;
   const tabs: ListOption<SideTab>[] = [
@@ -504,8 +511,12 @@ export default function Calendar() {
   const side = tab === 'up' ? upcoming : tab === 'late' ? late.map((x) => x.entry) : tab === 'no' ? noDate : tab === 'break' ? resting : pace.map((p) => p.entry);
   const pickTab = (k: SideTab) => {
     setPicked({ source, tab: k });
+    setView('list');
     setAllRows(false);
   };
+
+  const thumb = (e: CalEntry) =>
+    e.image ? <img className="cal-thumb" src={e.image} alt="" loading="lazy" style={{ background: colorOf(e) }} /> : <span className="cal-thumb" style={{ background: colorOf(e) }} />;
 
   const paceMeta = (p: PaceEntry) => {
     const s = nextSlot(p.slots, p.entry.progress);
@@ -548,7 +559,7 @@ export default function Calendar() {
             <button className="ibtn sm bd" onClick={() => shift(-1)} aria-label={t('cal.prev')} title={t('cal.prev')}>
               <IconArrowLeft size={16} />
             </button>
-            <button className="btn" onClick={() => go(today.slice(0, 7), today)}>
+            <button className="btn" onClick={() => (setView('day'), go(today.slice(0, 7), today))}>
               {t('cal.today')}
             </button>
             <button className="ibtn sm bd" onClick={() => shift(1)} aria-label={t('cal.next')} title={t('cal.next')}>
@@ -604,7 +615,8 @@ export default function Calendar() {
                           className={`cal-day${k === sel ? ' sel' : ''}${d.getMonth() !== month ? ' out' : ''}`}
                           onClick={() => {
                             setPop(null);
-                            scrollAgenda.current = k !== sel && window.matchMedia('(max-width: 640px)').matches;
+                            scrollAgenda.current = (k !== sel || view === 'list') && window.matchMedia('(max-width: 640px)').matches;
+                            setView('day');
                             go(ym, k);
                           }}
                           aria-pressed={k === sel}
@@ -764,84 +776,96 @@ export default function Calendar() {
                   </button>
                 </div>
               )}
-              <section className="cal-card cal-agenda" ref={agendaRef}>
-                <span className="lbl mono">// {t('cal.selDay')}</span>
-                <h2>{new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(selDate)}</h2>
-                {cal.isPending ? (
-                  <p className="muted">{t('cal.loading')}</p>
-                ) : agenda.length ? (
-                  <div className="cal-list">
-                    {agenda.map((a) => (
-                      <div key={keyOf(a.entry) + a.meta} className="cal-rowwrap">
-                      <Link className="cal-row" to={detailTo(a.entry)} state={fromState}>
-                        <span className="cal-stripe" style={{ background: colorOf(a.entry) }} />
-                        <span className="cal-row-main">
-                          <span className="cal-row-title">{a.entry.title}</span>
-                          <span className="mono cal-row-meta">{a.meta}</span>
-                        </span>
-                        <span className="mono cal-row-time">{a.time}</span>
-                      </Link>
-                      {a.pace && sel === today && seenBtn(a.pace)}
-                      {a.entry.kind === 'pace' ? paceBtn(pace.find((p) => p.entry === a.entry)!) : editBtn(a.entry)}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="muted">{t('cal.noDay')}</p>
-                )}
-                {canAdd && (
-                  <button type="button" className="btn pace-add" onClick={() => setPaceEdit({ day: sel })} aria-label={addLabel}>
-                    <IconPlus size={16} />
-                    {t('pace.addDay')}
-                  </button>
-                )}
-                <p className="muted small">{t('cal.localTime')}</p>
-              </section>
-
-              <section className="cal-card cal-lists" aria-label={tabs.find((x) => x.id === tab)!.label}>
-                <ListMenu options={tabs} value={tab} alert="late" onPick={pickTab} />
-                {side.length ? (
-                  <div key={tab} className={`cal-list${allRows ? ' all' : ''}`}>
-                    {side.map((e, i) => {
-                      const head = tab === 'up' && (!i || upGroup(side[i - 1]) !== upGroup(e)) ? upGroup(e) : null;
-                      const mine = tab === 'pace' ? pace.find((p) => p.entry === e) : undefined;
-                      const behind = tab === 'late' ? late.find((x) => x.entry === e) : undefined;
-                      return (
-                        <div key={keyOf(e)} className="cal-item">
-                          {head && <h3 className="cal-group">{fmtPartialDate(head, lang)}</h3>}
-                          <div className="cal-rowwrap">
-                          <Link className="cal-row up" to={detailTo(e)} state={fromState}>
-                            {e.image ? <img className="cal-thumb" src={e.image} alt="" loading="lazy" style={{ background: colorOf(e) }} /> : <span className="cal-thumb" style={{ background: colorOf(e) }} />}
-                            <span className="cal-row-main">
-                              <span className="cal-row-title">{e.title}</span>
-                              {tab === 'up' && <span className="mono cal-row-meta">{upMeta(e)}</span>}
-                              {tab === 'break' && <span className="mono cal-row-meta">{breakMeta(e)}</span>}
-                              {mine && <span className="mono cal-row-meta">{paceMeta(mine)}</span>}
-                              {behind && <span className="mono cal-row-meta">{lateMeta(behind)}</span>}
-                            </span>
-                          </Link>
-                          {mine ? paceBtn(mine) : e.kind !== 'pace' && editBtn(e, tab === 'break' ? 'break' : tab === 'no' ? 'date' : 'dates')}
-                          {mine && seenBtn(mine)}
-                          {behind && behind.left > 0 && seenBtn({ entry: e })}
-                          {tab === 'break' && resumeBtn(e)}
+              <section className="cal-card cal-lists" ref={agendaRef} aria-label={view === 'day' ? dayFull : tabs.find((x) => x.id === tab)!.label}>
+                <ListMenu
+                  day={{ label: dayShort, full: dayFull, count: cal.isPending ? null : agenda.length }}
+                  onDay={() => setView('day')}
+                  dayOn={view === 'day'}
+                  options={tabs}
+                  value={tab}
+                  alert="late"
+                  onPick={pickTab}
+                />
+                {view === 'day' ? (
+                  <>
+                    {cal.isPending ? (
+                      <p className="muted">{t('cal.loading')}</p>
+                    ) : agenda.length ? (
+                      <div key={sel} className="cal-list all">
+                        {agenda.map((a) => (
+                          <div key={keyOf(a.entry) + a.meta} className="cal-item">
+                            <div className="cal-rowwrap">
+                              <Link className="cal-row" to={detailTo(a.entry)} state={fromState}>
+                                {thumb(a.entry)}
+                                <span className="cal-row-main">
+                                  <span className="cal-row-title">{a.entry.title}</span>
+                                  <span className="mono cal-row-meta">{a.meta}</span>
+                                </span>
+                                {a.time && <span className="mono cal-row-time">{a.time}</span>}
+                              </Link>
+                              {a.pace && sel === today && seenBtn(a.pace)}
+                              {a.entry.kind === 'pace' ? paceBtn(pace.find((p) => p.entry === a.entry)!) : editBtn(a.entry)}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        ))}
+                        {agenda.some((a) => a.time) && <p className="muted small">{t('cal.localTime')}</p>}
+                      </div>
+                    ) : (
+                      <p className="muted">{t('cal.noDay')}</p>
+                    )}
+                    {canAdd && (
+                      <button type="button" className="btn pace-add" onClick={() => setPaceEdit({ day: sel })} aria-label={addLabel}>
+                        <IconPlus size={16} />
+                        {t('pace.addDay')}
+                      </button>
+                    )}
+                  </>
                 ) : (
-                  !cal.isPending && <p className="muted">{t(tab === 'late' ? 'late.none' : tab === 'break' ? 'brk.empty' : tab === 'pace' ? (options.length ? 'pace.empty' : 'pace.noOptions') : 'cal.noUpcoming')}</p>
-                )}
-                {side.length > SIDE_ROWS && (
-                  <button type="button" className="btn cal-all" onClick={() => setAllRows(!allRows)}>
-                    {allRows ? t('cal.showLess') : t('cal.showAll', { n: side.length })}
-                  </button>
-                )}
-                {tab === 'late' && late.some((x) => x.aired?.approx) && <p className="muted small">{t('late.hint')}</p>}
-                {tab === 'pace' && options.length > 0 && (
-                  <button type="button" className="btn pace-add" disabled={!dates.ready} onClick={() => setPaceEdit({})}>
-                    {t('pace.add')}
-                  </button>
+                  <>
+                    {side.length ? (
+                      <div key={tab} className={`cal-list${allRows ? ' all' : ''}`}>
+                        {side.map((e, i) => {
+                          const head = tab === 'up' && (!i || upGroup(side[i - 1]) !== upGroup(e)) ? upGroup(e) : null;
+                          const mine = tab === 'pace' ? pace.find((p) => p.entry === e) : undefined;
+                          const behind = tab === 'late' ? late.find((x) => x.entry === e) : undefined;
+                          return (
+                            <div key={keyOf(e)} className="cal-item">
+                              {head && <h3 className="cal-group">{fmtPartialDate(head, lang)}</h3>}
+                              <div className="cal-rowwrap">
+                              <Link className="cal-row up" to={detailTo(e)} state={fromState}>
+                                {thumb(e)}
+                                <span className="cal-row-main">
+                                  <span className="cal-row-title">{e.title}</span>
+                                  {tab === 'up' && <span className="mono cal-row-meta">{upMeta(e)}</span>}
+                                  {tab === 'break' && <span className="mono cal-row-meta">{breakMeta(e)}</span>}
+                                  {mine && <span className="mono cal-row-meta">{paceMeta(mine)}</span>}
+                                  {behind && <span className="mono cal-row-meta">{lateMeta(behind)}</span>}
+                                </span>
+                              </Link>
+                              {mine ? paceBtn(mine) : e.kind !== 'pace' && editBtn(e, tab === 'break' ? 'break' : tab === 'no' ? 'date' : 'dates')}
+                              {mine && seenBtn(mine)}
+                              {behind && behind.left > 0 && seenBtn({ entry: e })}
+                              {tab === 'break' && resumeBtn(e)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      !cal.isPending && <p className="muted">{t(tab === 'late' ? 'late.none' : tab === 'break' ? 'brk.empty' : tab === 'pace' ? (options.length ? 'pace.empty' : 'pace.noOptions') : 'cal.noUpcoming')}</p>
+                    )}
+                    {side.length > SIDE_ROWS && (
+                      <button type="button" className="btn cal-all" onClick={() => setAllRows(!allRows)}>
+                        {allRows ? t('cal.showLess') : t('cal.showAll', { n: side.length })}
+                      </button>
+                    )}
+                    {tab === 'late' && late.some((x) => x.aired?.approx) && <p className="muted small">{t('late.hint')}</p>}
+                    {tab === 'pace' && options.length > 0 && (
+                      <button type="button" className="btn pace-add" disabled={!dates.ready} onClick={() => setPaceEdit({})}>
+                        {t('pace.add')}
+                      </button>
+                    )}
+                  </>
                 )}
               </section>
               </div>

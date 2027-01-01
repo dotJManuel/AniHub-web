@@ -9,14 +9,25 @@ export interface ListOption<K extends string> {
   count: number;
 }
 
-// Cabecera de la columna lateral: dice qué lista se ve y abre el menú para cambiar a otra.
-export default function ListMenu<K extends string>({ options, value, alert, onPick }: { options: ListOption<K>[]; value: K; alert?: K; onPick: (k: K) => void }) {
+interface Props<K extends string> {
+  day: { label: string; full: string; count: number | null };
+  dayOn: boolean;
+  onDay: () => void;
+  options: ListOption<K>[];
+  value: K;
+  alert?: K;
+  onPick: (k: K) => void;
+}
+
+// Cabecera de la columna lateral: el día elegido y la lista actual, como pestañas; la flecha abre el menú para cambiar de lista.
+export default function ListMenu<K extends string>({ day, dayOn, onDay, options, value, alert, onPick }: Props<K>) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const now = options.find((o) => o.id === value)!;
   const warn = options.find((o) => o.id === alert && o.count > 0);
+  const moreLabel = `${t('cal.lists')}${warn && warn.id !== value ? ` · ${t('late.behind', { n: warn.count })}` : ''}`;
 
   useEffect(() => {
     if (!open) return;
@@ -48,11 +59,23 @@ export default function ListMenu<K extends string>({ options, value, alert, onPi
 
   return (
     <div className="lm" ref={box} onKeyDown={onKey}>
-      <button ref={btn} type="button" className="lm-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className={`lm-btn${dayOn ? ' on' : ''}`}
+        aria-pressed={dayOn}
+        aria-label={day.count == null ? day.full : `${day.full} · ${day.count}`}
+        title={day.full}
+        onClick={() => (setOpen(false), onDay())}
+      >
+        <span className="lm-name">{day.label}</span>
+        {day.count != null && <span className="mono lm-count">{day.count}</span>}
+      </button>
+      <button type="button" className={`lm-btn${dayOn ? '' : ' on'}`} aria-pressed={!dayOn} onClick={() => (dayOn ? (setOpen(false), onPick(value)) : setOpen(!open))}>
         <span className="lm-name">{now.label}</span>
         <span className="mono lm-count">{now.count}</span>
-        <span className="grow" />
-        {warn && warn.id !== value && <span className="lm-warn">{t('late.behind', { n: warn.count })}</span>}
+      </button>
+      <button ref={btn} type="button" className={`lm-more${dayOn ? '' : ' on'}`} aria-haspopup="menu" aria-expanded={open} aria-label={moreLabel} title={moreLabel} onClick={() => setOpen(!open)}>
+        {warn && warn.id !== value && <span className="lm-dot" />}
         <IconChevron size={16} className={open ? 'up' : undefined} />
       </button>
       {open && (
