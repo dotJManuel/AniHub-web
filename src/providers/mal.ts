@@ -3,7 +3,7 @@ import { PROXY_URL } from '../config';
 import { jstToUnix, nextBroadcastAt } from '../lib/format';
 import { ensureMalToken } from '../lib/auth';
 import { tr } from '../lib/i18n';
-import { toCalEntry } from '../lib/calendar';
+import { dayKey, toCalEntry } from '../lib/calendar';
 import type {
   CalEntry,
   Detail,
@@ -131,6 +131,8 @@ export async function getCalendar(): Promise<CalEntry[]> {
         const airing = n.status === 'currently_airing';
         // MAL no da el horario del ep. 1: fecha de estreno + hora de emisión (JST) como estimación.
         const premiereAt = n.status !== 'not_yet_aired' ? null : jstToUnix(n.start_date, n.broadcast?.start_time);
+        // La fecha de estreno también es de Japón: con la hora de emisión se pasa al día local.
+        const firstAt = airing ? jstToUnix(n.start_date, n.broadcast?.start_time) : null;
         const entry = toCalEntry({
           provider: 'mal',
           id: n.id,
@@ -139,7 +141,7 @@ export async function getCalendar(): Promise<CalEntry[]> {
           color: null,
           listStatus: FROM_MAL[ls.status] || 'WATCHING',
           media: statusCode(n.status),
-          startDate: n.start_date || '',
+          startDate: firstAt ? dayKey(new Date(firstAt * 1000)) : n.start_date || '',
           endDate: n.end_date || '',
           season: n.start_season ? { season: n.start_season.season, year: n.start_season.year } : null,
           episodes: n.num_episodes || null,

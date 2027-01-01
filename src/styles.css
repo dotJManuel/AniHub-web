@@ -613,6 +613,10 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 }
 .cal-bar:hover { filter: brightness(1.1); }
 .cal-short { display: none; }
+/* Episodios: vistos atenuados; emitidos sin ver con una franja a la izquierda. */
+.cal-bar.seen { opacity: 0.5; }
+.cal-bar.late { box-shadow: inset 4px 0 0 var(--tx); }
+.pace-seen:last-child { margin-right: 8px; }
 .cal-bar.on { box-shadow: 0 0 0 2px var(--tx); }
 /* "+N más": barras de ese día que no caben (como Google Calendar); abre la lista del día */
 .cal-more {
@@ -765,6 +769,9 @@ a.nrow:hover { border-color: var(--mu); color: var(--tx); }
 .pace-add { justify-content: center; flex: none; }
 .cal-lists .segmented { flex: none; }
 .cal-lists .seg { padding: 0 6px; white-space: nowrap; }
+/* Con las cuatro pestañas no caben en una fila de la columna: dos y dos. */
+.cal-lists .segmented:has(> :nth-child(4)) { flex-wrap: wrap; }
+.cal-lists .segmented:has(> :nth-child(4)) .seg { flex: 1 0 45%; }
 .pace-ed .segmented .seg { flex: 1; padding: 0 6px; }
 .pace-ed .pace-sum { color: var(--tx); font-size: 14px; }
 .pace-ed .cal-ed-follow { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--tx); }

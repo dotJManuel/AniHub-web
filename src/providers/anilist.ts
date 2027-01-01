@@ -228,7 +228,28 @@ export async function getCalendar(): Promise<CalEntry[]> {
     }
     if (!col?.hasNextChunk) break;
   }
+  await fillAired(out);
   return out;
+}
+
+// En emisión pero sin próximo episodio anunciado: el último emitido sale del historial. Si falla, queda sin dato.
+async function fillAired(entries: CalEntry[]) {
+  const missing = entries.filter((e) => e.kind === 'air' && e.slotEp == null);
+  if (!missing.length) return;
+  try {
+    const data = await gql(
+      `query ($ids: [Int]) {
+        Page(perPage: 50) { airingSchedules(mediaId_in: $ids, notYetAired: false, sort: TIME_DESC) { mediaId episode } }
+      }`,
+      { ids: missing.map((e) => e.id) },
+    );
+    for (const e of missing) {
+      const eps = (data.Page?.airingSchedules || []).filter((x: { mediaId: number }) => x.mediaId === e.id).map((x: { episode: number }) => x.episode);
+      if (eps.length) e.airedEp = Math.max(...eps);
+    }
+  } catch {
+    /* el calendario sirve igual sin este dato */
+  }
 }
 
 export async function save(mediaId: number, progress: number, status: Status) {

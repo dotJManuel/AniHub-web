@@ -29,6 +29,7 @@ import {
   type Bar,
 } from '../lib/calendar';
 import { fmtDateTime, fmtPartialDate, weekdayTime } from '../lib/format';
+import { airedOf, epState, lateList, type LateEntry } from '../lib/late';
 import { epRange, nextSlot, paceAfterSeen, paceItems, paceSlots, type PaceEntry } from '../lib/pace';
 import * as service from '../lib/service';
 import { useManualDates } from '../lib/useManualDates';
@@ -126,6 +127,8 @@ function daysLeft(t: TFn, day: string, today: string): string {
   return n <= 0 ? t('cal.todayLower') : n === 1 ? t('cal.tomorrow') : t('cal.days', { n });
 }
 
+const leftText = (t: TFn, n: number) => t(n === 1 ? 'late.left1' : 'late.left', { n });
+
 // Datos de la ficha (popover) de un anime.
 function infoOf(t: TFn, lang: string, e: CalEntry, today: string, pace?: PaceEntry) {
   const rows: [string, string][] = [];
@@ -142,6 +145,9 @@ function infoOf(t: TFn, lang: string, e: CalEntry, today: string, pace?: PaceEnt
     if (end) rows.push([t('cal.ends'), fmtPartialDate(end.day, lang) + approx]);
   } else if (e.kind === 'air') {
     rows.push([t('cal.progress'), `EP ${e.progress}${e.episodes ? ` / ${e.episodes}` : ''}`]);
+    const aired = airedOf(e, Date.now() / 1000);
+    const left = aired ? aired.ep - e.progress : 0;
+    rows.push([t('late.aired'), aired ? `${aired.approx ? '~' : ''}${aired.ep}${left > 0 ? ` · ${leftText(t, left).toLowerCase()}` : ''}` : t('late.noData').toLowerCase()]);
     if (manualEps) nextRow();
     else if (e.slotAt) {
       let at = e.slotAt;
@@ -178,7 +184,7 @@ function infoOf(t: TFn, lang: string, e: CalEntry, today: string, pace?: PaceEnt
   return { rows, fmt, status: pace ? t('pace.status') : e.kind === 'air' ? t('cal.stAir') : t('cal.stPlan') };
 }
 
-type SideTab = 'up' | 'no' | 'pace';
+type SideTab = 'up' | 'late' | 'no' | 'pace';
 
 export default function Calendar() {
   const t = useT();
@@ -254,10 +260,17 @@ export default function Calendar() {
         .sort((a, b) => Number(a.listStatus === 'PLANNING') - Number(b.listStatus === 'PLANNING') || a.title.localeCompare(b.title)),
     [cal.data, manual],
   );
+  // "Atrasados": emitidos sin ver, con los datos del sitio elegido (no depende de los filtros).
+  const now = Math.floor(Date.now() / 60_000) * 60;
+  const late = useMemo<LateEntry[]>(
+    () => lateList((cal.data || []).map((e) => (e.kind === 'pace' ? e : applyManual(e, manual[e.id]))), now, (e) => !!manual[e.id]?.plan),
+    [cal.data, manual, now],
+  );
+  const lateDone = useMemo(() => late.filter((x) => x.entry.kind === 'pace').map((x) => x.entry), [late]);
   // Solo lo que puede verse: sacar el color de cientos de portadas sin usar sería muy lento en MAL.
   const colored = useMemo(
-    () => cal.data && [...cal.data.filter((e) => e.kind !== 'pace'), ...pace.map((p) => ({ ...p.entry, start: today, end: p.slots[p.slots.length - 1]?.day ?? today }))],
-    [cal.data, pace, today],
+    () => cal.data && [...cal.data.filter((e) => e.kind !== 'pace'), ...lateDone, ...pace.map((p) => ({ ...p.entry, start: today, end: p.slots[p.slots.length - 1]?.day ?? today }))],
+    [cal.data, pace, lateDone, today],
   );
   const colorOf = useColors(colored);
   const [paceEdit, setPaceEdit] = useState<PaceEntry | { day?: string } | null>(null);
@@ -272,7 +285,7 @@ export default function Calendar() {
   const queryClient = useQueryClient();
   // Sube el progreso real a la lista del sitio; al verlo todo pasa a completado y deja el calendario.
   const seen = useMutation({
-    mutationFn: async (p: PaceEntry) => {
+    mutationFn: async (p: { entry: CalEntry; plan?: PacePlan }) => {
       const { entry: e } = p;
       const r = await service.setProgress(e.provider, 'anime', e.id, e.progress + 1, e.episodes || 0, e.listStatus === 'REPEATING');
       return { ...r, p };
@@ -280,8 +293,10 @@ export default function Calendar() {
     onSuccess: ({ progress, status: st, p }) => {
       const { entry: e, plan } = p;
       const done = st === 'COMPLETED';
-      const next = done ? null : paceAfterSeen(plan, e.progress, e.episodes, today);
-      if (next !== plan) savePace(e, next);
+      if (plan) {
+        const next = done ? null : paceAfterSeen(plan, e.progress, e.episodes, today);
+        if (next !== plan) savePace(e, next);
+      }
       queryClient.setQueryData<CalEntry[]>(['calendar', e.provider], (old) =>
         old?.flatMap((x) => (x.id !== e.id ? [x] : done ? [] : [{ ...x, progress, listStatus: st }])),
       );
@@ -291,11 +306,11 @@ export default function Calendar() {
     },
     onError: (e: Error) => toast(t('home.notSaved', { msg: e.message }), true),
   });
-  const seenBtn = (p: PaceEntry) => (
+  const seenBtn = (p: { entry: CalEntry; plan?: PacePlan }) => (
     <button
       type="button"
       className="btn sm pace-seen"
-      disabled={seen.isPending || !dates.ready}
+      disabled={seen.isPending || (!!p.plan && !dates.ready)}
       onClick={() => seen.mutate(p)}
       aria-label={t('pace.seenAria', { n: p.entry.progress + 1, title: p.entry.title })}
     >
@@ -321,6 +336,14 @@ export default function Calendar() {
     </button>
   );
   const entries = useMemo(() => (cal.data || []).filter((e) => e.kind !== 'pace').map((e) => applyManual(e, manual[e.id])).filter((e) => show.has(e.kind)), [cal.data, filterPref, manual]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Visto / emitido sin ver. MyAnimeList no numera los episodios: se usa el estimado de ese día.
+  const stateOn = (e: CalEntry | undefined, ep: number | null | undefined, day: string) => {
+    if (e?.kind !== 'air' || day > today) return '';
+    const n = ep ?? (e.provider === 'mal' ? airedOf(e, addDays(parseDay(day), 1).getTime() / 1000 - 1)?.ep : null);
+    return epState(n, e.progress, airedOf(e, now));
+  };
+  const stateText = (st: string) => (st === 'late' ? ` · ${t('late.tag')}` : st === 'seen' ? ` · ${t('pace.done')}` : '');
 
   const weeks = useMemo(
     () =>
@@ -376,7 +399,7 @@ export default function Calendar() {
       pace: undefined as PaceEntry | undefined,
       at: h.noTime ? '' : hhmm(h.at, 'en-GB'),
       time: h.noTime ? t('cal.allDay') : hhmm(h.at, lang),
-      meta: `${h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP'}${h.last ? ` · ${h.approx || h.entry.endEstimated ? t('cal.lastApprox') : t('cal.lastEp')}` : ''}${h.manual ? ` · ${t('cal.manualTag')}` : ''}`,
+      meta: `${h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP'}${h.last ? ` · ${h.approx || h.entry.endEstimated ? t('cal.lastApprox') : t('cal.lastEp')}` : ''}${h.manual ? ` · ${t('cal.manualTag')}` : ''}${stateText(stateOn(h.entry, h.ep, sel))}`,
     }));
     const starts = entries
       .filter((e) => e.kind !== 'air' && e.start === sel)
@@ -405,7 +428,7 @@ export default function Calendar() {
     const timed = [...eps, ...mine];
     // Con hora primero, en orden; lo demás mantiene el suyo.
     return [...timed.filter((x) => x.at).sort((a, b) => a.at.localeCompare(b.at)), ...timed.filter((x) => !x.at), ...starts];
-  }, [entries, paceShown, sel, lang, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, paceShown, sel, lang, t, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upcoming = useMemo(
     () =>
@@ -428,10 +451,11 @@ export default function Calendar() {
   const tab = sideTab === 'no' && !noDate.length ? 'up' : sideTab;
   const tabs: [SideTab, string, number][] = [
     ['up', t('cal.tabUp'), upcoming.length],
+    ['late', t('late.tab'), late.filter((x) => x.left).length],
     ...(noDate.length ? [['no', t('cal.tabNo'), noDate.length] as [SideTab, string, number]] : []),
     ['pace', t('pace.tab'), pace.length],
   ];
-  const side = tab === 'up' ? upcoming : tab === 'no' ? noDate : pace.map((p) => p.entry);
+  const side = tab === 'up' ? upcoming : tab === 'late' ? late.map((x) => x.entry) : tab === 'no' ? noDate : pace.map((p) => p.entry);
   const pickTab = (k: SideTab) => {
     setSideTab(k);
     setAllRows(false);
@@ -443,6 +467,9 @@ export default function Calendar() {
     if (p.plan.paused) return `${ep} · ${t('pace.paused')}`;
     return `${ep} · ${s ? (s.day <= today ? t('cal.today') : new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(parseDay(s.day))).toUpperCase() : t('pace.atWill')}`;
   };
+
+  const lateMeta = ({ entry: e, aired, left }: LateEntry) =>
+    aired ? `${leftText(t, left)} · ${t('late.count', { p: e.progress, a: `${aired.approx ? '~' : ''}${aired.ep}` })}` : t('late.noData');
 
   const monthTitle = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
   const dow = Array.from({ length: 7 }, (_, i) =>
@@ -536,12 +563,13 @@ export default function Calendar() {
                       const label = barLabel(t, lang, b);
                       const k = keyOf(b.entry);
                       const on = pop?.key === k && pop.week === wi && pop.day == null;
+                      const st = b.entry.epLabel ? stateOn(entries.find((e) => keyOf(e) === k), b.entry.ep, b.entry.start) : '';
                       return (
                         <button
                           key={`${k}-${b.c0}-${b.entry.epLabel || ''}`}
-                          className={`cal-bar${on ? ' on' : ''}`}
+                          className={`cal-bar${st && ` ${st}`}${on ? ' on' : ''}`}
                           style={barStyle(b, colorOf(b.entry))}
-                          title={label}
+                          title={label + stateText(st)}
                           aria-expanded={on}
                           onClick={() => setPop(on ? null : { key: k, week: wi })}
                         >
@@ -708,7 +736,7 @@ export default function Calendar() {
                 <p className="muted small">{t('cal.localTime')}</p>
               </section>
 
-              <section className="cal-card cal-lists" aria-label={t(tab === 'no' ? 'cal.noDate' : tab === 'pace' ? 'pace.tab' : 'cal.upcoming')}>
+              <section className="cal-card cal-lists" aria-label={t(tab === 'no' ? 'cal.noDate' : tab === 'late' ? 'late.tab' : tab === 'pace' ? 'pace.tab' : 'cal.upcoming')}>
                   <div className="segmented sans flat" role="group">
                     {tabs.map(([k, label, count]) => (
                       <button key={k} type="button" className={`seg${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => pickTab(k)}>
@@ -721,6 +749,7 @@ export default function Calendar() {
                     {side.map((e) => {
                       const d = tab === 'up' ? parseDay(e.start) : null;
                       const mine = tab === 'pace' ? pace.find((p) => p.entry === e) : undefined;
+                      const behind = tab === 'late' ? late.find((x) => x.entry === e) : undefined;
                       return (
                         <div key={keyOf(e)} className="cal-rowwrap">
                           <Link className="cal-row up" to={detailTo(e)} state={fromState}>
@@ -747,22 +776,25 @@ export default function Calendar() {
                                 </span>
                               )}
                               {mine && <span className="mono cal-row-meta">{paceMeta(mine)}</span>}
+                              {behind && <span className="mono cal-row-meta">{lateMeta(behind)}</span>}
                             </span>
                           </Link>
                           {mine && seenBtn(mine)}
-                          {mine ? paceBtn(mine) : editBtn(e)}
+                          {behind && behind.left > 0 && seenBtn({ entry: e })}
+                          {mine ? paceBtn(mine) : e.kind !== 'pace' && editBtn(e)}
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  !cal.isPending && <p className="muted">{t(tab === 'pace' ? (options.length ? 'pace.empty' : 'pace.noOptions') : 'cal.noUpcoming')}</p>
+                  !cal.isPending && <p className="muted">{t(tab === 'late' ? 'late.none' : tab === 'pace' ? (options.length ? 'pace.empty' : 'pace.noOptions') : 'cal.noUpcoming')}</p>
                 )}
                 {side.length > SIDE_ROWS && (
                   <button type="button" className="btn cal-all" onClick={() => setAllRows(!allRows)}>
                     {allRows ? t('cal.showLess') : t('cal.showAll', { n: side.length })}
                   </button>
                 )}
+                {tab === 'late' && late.some((x) => x.aired?.approx) && <p className="muted small">{t('late.hint')}</p>}
                 {tab === 'pace' && options.length > 0 && (
                   <button type="button" className="btn pace-add" disabled={!dates.ready} onClick={() => setPaceEdit({})}>
                     {t('pace.add')}

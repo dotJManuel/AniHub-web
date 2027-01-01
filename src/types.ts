@@ -194,8 +194,12 @@ export interface CalEntry {
   duration: number | null;
   source: string;
   // Solo en la vista Mes: este elemento es UN episodio semanal (un día) de un anime en emisión.
+  ep?: number | null;
   epLabel?: string; // "EP 9", "EP ~5"
   epLast?: boolean;
+  airedEp?: number; // último emitido según el historial de AniList, si no anuncia el próximo
+  ended?: string; // 'pace': AAAA-MM-DD en que terminó, si se sabe
+  noStart?: boolean; // en emisión sin fecha de estreno: `start` es solo el día de hoy
   undated?: boolean; // planeado sin ninguna fecha: solo se coloca si el usuario le pone una
   manual?: { start: boolean; end: boolean; eps: ManualHit[] }; // ajustes del usuario ya aplicados
 }

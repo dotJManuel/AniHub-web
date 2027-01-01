@@ -67,6 +67,7 @@ export function toCalEntry(r: RawCal): CalEntry | null {
 
   // El horario exacto del estreno (AniList ep. 1) manda sobre la fecha: ya está en hora local.
   let placed = r.premiereAt && kind === 'plan' ? { start: unixDay(r.premiereAt), approx: '' } : placeStart(r.startDate, r.season);
+  const noStart = !placed && kind === 'air'; // se coloca hoy, pero no se sabe cuándo empezó
   const undated = !placed && kind === 'plan'; // sin ninguna fecha: no se coloca, salvo que el usuario ponga una
   if (!placed) placed = { start: undated ? '' : dayKey(new Date()), approx: '' };
   if (kind === 'plan' && (undated || placed.approx)) kind = 'season';
@@ -109,6 +110,8 @@ export function toCalEntry(r: RawCal): CalEntry | null {
     duration: r.duration,
     source: r.source,
     ...(undated ? { undated } : {}),
+    ...(noStart ? { noStart } : {}),
+    ...(kind === 'pace' && FULL.test(r.endDate) ? { ended: r.endDate } : {}),
   };
 }
 
@@ -295,7 +298,7 @@ export function weekItems(entries: CalEntry[], ws: Date): CalEntry[] {
       const k = dayKey(d);
       for (const h of hitsOn(e, d)) {
         const epLabel = h.ep != null ? `EP ${h.approx ? '~' : ''}${h.ep}` : 'EP';
-        out.push({ ...e, start: k, end: k, open: false, epLabel, epLast: h.last });
+        out.push({ ...e, start: k, end: k, open: false, ep: h.ep, epLabel, epLast: h.last });
       }
     }
   }
